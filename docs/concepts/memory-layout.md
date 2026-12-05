@@ -175,7 +175,7 @@ struct EntityIndex {
 ```
 
 For entity ID `E`, `mEntityIndexes[E]` gives a direct pointer to the archetype and chunk.
-This is a **dense index** — all entity IDs from 0 to `MaxEntities - 1` have a pre-allocated slot.
+This is a **dense index** stored in `PagedArray` pages (64 Ki slots each) that are allocated the first time an ID is used. Pages never move, so references to an entity's slot stay valid while the registry grows.
 
 ```mermaid
 graph TB

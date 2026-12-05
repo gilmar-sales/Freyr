@@ -5,8 +5,7 @@
 
 ```cpp
 freyr.WithOptions([](fr::FreyrOptionsBuilder& opts) {
-    opts.WithMaxEntities(1'000'000)
-        .WithArchetypeChunkCapacity(512)
+    opts.WithArchetypeChunkCapacity(512)
         .WithThreadCount(8);
 });
 ```
@@ -16,26 +15,6 @@ All methods return `*this` for chaining. Unset options fall back to the defaults
 ---
 
 ## Methods
-
-### `WithMaxEntities(n)`
-
-Sets the maximum number of live entities allowed simultaneously. Pre-allocates the entity index map at startup.
-
-**Signature:** `FreyrOptionsBuilder& WithMaxEntities(const size_t maxEntities)`
-
-**Complexity:** $O(1)$ — stores the value; pre-allocation happens during Registry construction.
-
-**Default:** `1 048 576` (1 Mi)
-
-```cpp
-opts.WithMaxEntities(500'000);
-```
-
-!!! warning "Hard limit"
-    Attempting to create more entities than `MaxEntities` triggers a runtime assertion.
-    The entity index map is sized to this value at startup, so don't set it too high for embedded/console targets.
-
----
 
 ### `WithArchetypeChunkCapacity(n)`
 
@@ -123,14 +102,14 @@ and sync state — 24 bytes per node).
 
 | Mode | Layout | Memory | Trade-off |
 |------|--------|--------|-----------|
-| `Dense` | `std::vector<HierarchyNode>` indexed by entity | `24 B × MaxEntities`, allocated up front | Fastest: every link hop is one array access |
+| `Dense` | Paged array indexed by entity (64 Ki nodes per page, allocated on demand) | `24 B` per entity slot in touched pages | Fastest: every link hop is one array access |
 | `Sparse` | Paged `LocalSparseSet` + node vector aligned to its dense array | Proportional to entities that ever joined the hierarchy (+16 KB per touched sparse page) | One extra indirection per hop (~2.5× slower in an isolated traversal microbenchmark, 1–8% slower in full-frame hierarchy scenarios) |
 
 ```cpp
 opts.WithHierarchyStorage(fr::HierarchyStorageMode::Sparse);
 ```
 
-Prefer `Sparse` when `MaxEntities` is large and only a small fraction of entities are parented.
+Prefer `Sparse` when only a small fraction of entities are parented.
 
 ---
 
@@ -138,7 +117,6 @@ Prefer `Sparse` when `MaxEntities` is large and only a small fraction of entitie
 
 | Option                  | Default    | Description                    |
 |-------------------------|------------|--------------------------------|
-| `MaxEntities`           | 1,048,576  | Maximum live entity count      |
 | `ArchetypeChunkCapacity`| 512        | Entities per chunk             |
 | `ThreadCount`           | 4          | Worker threads                 |
 | `HierarchyStorage`      | `Sparse`   | Hierarchy node storage layout  |
@@ -151,7 +129,6 @@ The builder produces a `FreyrOptions` struct used internally:
 
 ```cpp
 struct FreyrOptions {
-    std::uint64_t MaxEntities            = 1024 * 1024;
     std::uint64_t ArchetypeChunkCapacity = 512;
     std::uint64_t MaxSystems             = 1024;
     std::uint64_t ThreadCount            = 4;

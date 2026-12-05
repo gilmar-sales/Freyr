@@ -45,7 +45,7 @@ int main(int argc, char const* argv[])
             .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
                 freyr
                     .WithOptions([](fr::FreyrOptionsBuilder& builder) {
-                        builder.WithMaxEntities(4 * 1024 * 1024).WithAllPhysicalCores();
+                        builder.WithAllPhysicalCores();
                     })
                     .WithPipeline([](fr::PipelineBuilder& pipeline) {
                         pipeline.WithName("Main")

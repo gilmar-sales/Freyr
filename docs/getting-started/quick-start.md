@@ -118,7 +118,6 @@ int main() {
             freyr
                 .WithOptions([](fr::FreyrOptionsBuilder& opts) {
                     opts
-                        .WithMaxEntities(1'500'000)        // max live entities
                         .WithArchetypeChunkCapacity(512)   // entities per chunk
                         .WithThreadCount(8);               // worker threads
                 })

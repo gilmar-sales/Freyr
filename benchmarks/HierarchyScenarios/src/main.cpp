@@ -132,7 +132,7 @@ namespace
 static void BM_CrowdFrame_Frigga(benchmark::State& state)
 {
     const auto scene    = BuildCrowd(static_cast<std::uint32_t>(state.range(0)));
-    auto       app      = CreateFriggaApp(CapacityFor(scene));
+    auto       app      = CreateFriggaApp();
     auto&      registry = *app->registry;
     const auto entities = LoadFrigga(registry, scene);
 
@@ -152,7 +152,7 @@ template <fr::HierarchyStorageMode Storage>
 static void CrowdFrameFreyr(benchmark::State& state)
 {
     const auto scene    = BuildCrowd(static_cast<std::uint32_t>(state.range(0)));
-    auto       app      = CreateFreyrApp(CapacityFor(scene), Storage);
+    auto       app      = CreateFreyrApp(Storage);
     auto&      registry = *app->registry;
     const auto entities = LoadFreyr(registry, scene);
 
@@ -171,7 +171,7 @@ static void CrowdFrameFreyr(benchmark::State& state)
 static void BM_CityFrame_Frigga(benchmark::State& state)
 {
     const auto scene    = BuildCity(static_cast<std::uint32_t>(state.range(0)));
-    auto       app      = CreateFriggaApp(CapacityFor(scene));
+    auto       app      = CreateFriggaApp();
     auto&      registry = *app->registry;
     const auto entities = LoadFrigga(registry, scene);
     const auto movers   = PickMovers(entities, scene, static_cast<std::size_t>(state.range(1)));
@@ -192,7 +192,7 @@ template <fr::HierarchyStorageMode Storage>
 static void CityFrameFreyr(benchmark::State& state)
 {
     const auto scene    = BuildCity(static_cast<std::uint32_t>(state.range(0)));
-    auto       app      = CreateFreyrApp(CapacityFor(scene), Storage);
+    auto       app      = CreateFreyrApp(Storage);
     auto&      registry = *app->registry;
     const auto entities = LoadFreyr(registry, scene);
     const auto movers   = PickMovers(entities, scene, static_cast<std::size_t>(state.range(1)));
@@ -213,7 +213,7 @@ static void BM_PhysicsWriteBack_Frigga(benchmark::State& state)
 {
     const auto scene    = BuildCity(static_cast<std::uint32_t>(state.range(0)));
     const auto capacity = CapacityFor(scene);
-    auto       app      = CreateFriggaApp(capacity);
+    auto       app      = CreateFriggaApp();
     auto&      registry = *app->registry;
     const auto entities = LoadFrigga(registry, scene);
     auto       targets  = CaptureBodyTargets(entities, scene, capacity, [&](fr::Entity entity) {
@@ -242,7 +242,7 @@ static void PhysicsWriteBackFreyr(benchmark::State& state)
 {
     const auto scene    = BuildCity(static_cast<std::uint32_t>(state.range(0)));
     const auto capacity = CapacityFor(scene);
-    auto       app      = CreateFreyrApp(capacity, Storage);
+    auto       app      = CreateFreyrApp(Storage);
     auto&      registry = *app->registry;
     const auto entities = LoadFreyr(registry, scene);
     auto       targets  = CaptureBodyTargets(entities, scene, capacity, [&](fr::Entity entity) {
@@ -293,7 +293,7 @@ static void PhysicsWriteBackFreyr(benchmark::State& state)
 static void BM_WeaponSwap_Frigga(benchmark::State& state)
 {
     const auto scene    = BuildCrowd(static_cast<std::uint32_t>(state.range(0)));
-    auto       app      = CreateFriggaApp(CapacityFor(scene));
+    auto       app      = CreateFriggaApp();
     auto&      registry = *app->registry;
     const auto entities = LoadFrigga(registry, scene);
 
@@ -318,7 +318,7 @@ template <fr::HierarchyStorageMode Storage>
 static void WeaponSwapFreyr(benchmark::State& state)
 {
     const auto scene    = BuildCrowd(static_cast<std::uint32_t>(state.range(0)));
-    auto       app      = CreateFreyrApp(CapacityFor(scene), Storage);
+    auto       app      = CreateFreyrApp(Storage);
     auto&      registry = *app->registry;
     const auto entities = LoadFreyr(registry, scene);
 
@@ -364,7 +364,7 @@ static void WeaponSwapFreyr(benchmark::State& state)
 static void BM_InstantiateModel_Frigga(benchmark::State& state)
 {
     const auto scene    = BuildCrowd(static_cast<std::uint32_t>(state.range(0)));
-    auto       app      = CreateFriggaApp(CapacityFor(scene));
+    auto       app      = CreateFriggaApp();
     auto&      registry = *app->registry;
 
     std::vector<fr::Entity> entities;
@@ -396,7 +396,7 @@ template <fr::HierarchyStorageMode Storage>
 static void InstantiateModelFreyr(benchmark::State& state)
 {
     const auto scene    = BuildCrowd(static_cast<std::uint32_t>(state.range(0)));
-    auto       app      = CreateFreyrApp(CapacityFor(scene), Storage);
+    auto       app      = CreateFreyrApp(Storage);
     auto&      registry = *app->registry;
 
     std::vector<fr::Entity> entities;
@@ -432,7 +432,7 @@ static void BM_DestroyCharacters_Frigga(benchmark::State& state)
     for (auto _ : state)
     {
         state.PauseTiming();
-        auto       app      = CreateFriggaApp(CapacityFor(scene));
+        auto       app      = CreateFriggaApp();
         auto&      registry = *app->registry;
         const auto entities = LoadFrigga(registry, scene);
         state.ResumeTiming();
@@ -457,7 +457,7 @@ static void DestroyCharactersFreyr(benchmark::State& state)
     for (auto _ : state)
     {
         state.PauseTiming();
-        auto       app      = CreateFreyrApp(CapacityFor(scene), Storage);
+        auto       app      = CreateFreyrApp(Storage);
         auto&      registry = *app->registry;
         const auto entities = LoadFreyr(registry, scene);
         state.ResumeTiming();
@@ -478,7 +478,7 @@ static void DestroyCharactersFreyr(benchmark::State& state)
 static void BM_SkinAncestorLookup_Frigga(benchmark::State& state)
 {
     const auto scene    = BuildCrowd(static_cast<std::uint32_t>(state.range(0)));
-    auto       app      = CreateFriggaApp(CapacityFor(scene));
+    auto       app      = CreateFriggaApp();
     auto&      registry = *app->registry;
     LoadFrigga(registry, scene);
 
@@ -505,7 +505,7 @@ template <fr::HierarchyStorageMode Storage>
 static void SkinAncestorLookupFreyr(benchmark::State& state)
 {
     const auto scene    = BuildCrowd(static_cast<std::uint32_t>(state.range(0)));
-    auto       app      = CreateFreyrApp(CapacityFor(scene), Storage);
+    auto       app      = CreateFreyrApp(Storage);
     auto&      registry = *app->registry;
     LoadFreyr(registry, scene);
 

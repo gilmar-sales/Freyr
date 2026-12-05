@@ -15,8 +15,7 @@ skr::ApplicationBuilder()
     .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
         freyr
             .WithOptions([](fr::FreyrOptionsBuilder& opts) {
-                opts.WithMaxEntities(500'000)
-                    .WithThreadCount(4);
+                opts.WithThreadCount(4);
             })
             .WithComponent<Position>()
             .WithComponent<Velocity>()
@@ -51,7 +50,6 @@ graph LR
     end
 
     subgraph Options["FreyrOptionsBuilder"]
-        MAX["WithMaxEntities"]
         CHUNK["WithArchetypeChunkCapacity"]
         THREAD["WithThreadCount"]
         CORES["WithAllPhysicalCores"]
@@ -190,8 +188,7 @@ Configures runtime parameters via a `FreyrOptionsBuilder` callback.
 
 ```cpp
 freyr.WithOptions([](fr::FreyrOptionsBuilder& opts) {
-    opts.WithMaxEntities(1'000'000)
-        .WithArchetypeChunkCapacity(512)
+    opts.WithArchetypeChunkCapacity(512)
         .WithThreadCount(std::thread::hardware_concurrency());
 });
 ```
@@ -209,7 +206,6 @@ int main() {
             freyr
                 .WithOptions([](fr::FreyrOptionsBuilder& opts) {
                     opts
-                        .WithMaxEntities(2'000'000)
                         .WithArchetypeChunkCapacity(512)
                         .WithAllPhysicalCores();
                 })

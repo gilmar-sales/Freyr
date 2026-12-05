@@ -11,9 +11,7 @@ namespace FREYR_NAMESPACE
     }
 
     HierarchyManager::HierarchyManager(const skr::Arc<FreyrOptions>& options) :
-        mMaxEntities(options->MaxEntities), mStorageMode(options->HierarchyStorage),
-        mDenseNodes(options->HierarchyStorage == HierarchyStorageMode::Dense ? options->MaxEntities
-                                                                             : 0)
+        mStorageMode(options->HierarchyStorage)
     {
     }
 
@@ -93,7 +91,7 @@ namespace FREYR_NAMESPACE
 
     void HierarchyManager::QueueComponentSync(Entity entity, std::uint8_t flags)
     {
-        if (entity >= mMaxEntities)
+        if (entity == NullEntity)
             return;
         auto& node = EnsureNode(entity);
         if (node.syncPending == 0)
@@ -172,9 +170,7 @@ namespace FREYR_NAMESPACE
 
     bool HierarchyManager::SetParent(Entity child, Entity parent)
     {
-        if (child == NullEntity || child >= mMaxEntities)
-            return false;
-        if (parent != NullEntity && parent >= mMaxEntities)
+        if (child == NullEntity)
             return false;
         if (child == parent)
             return false;
@@ -292,12 +288,12 @@ namespace FREYR_NAMESPACE
         std::vector<Entity> ordered;
         ordered.reserve(seeds.size());
 
-        std::vector<char> visited(mMaxEntities, 0);
+        SparseSet<Entity> visited;
 
         const auto visit = [&](auto&& self, Entity entity) -> void {
-            if (entity >= mMaxEntities || visited[entity])
+            if (entity == NullEntity || visited.contains(entity))
                 return;
-            visited[entity] = 1;
+            visited.insert(entity);
             ForEachChild(entity, [&](Entity child) { self(self, child); });
             ordered.push_back(entity);
         };

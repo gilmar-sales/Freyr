@@ -446,7 +446,7 @@ namespace
         using Clock = std::chrono::steady_clock;
 
         const auto scene    = scenes::BuildCrowd(static_cast<std::uint32_t>(state.range(0)));
-        auto       app      = scenes::CreateFreyrApp(scene.nodes.size() * 2 + 4'096);
+        auto       app      = scenes::CreateFreyrApp();
         auto&      registry = *app->registry;
         const auto entities = scenes::LoadFreyr(registry, scene);
 
@@ -515,7 +515,7 @@ namespace
     void BM_Swap_FreyrHierarchyManager(benchmark::State& state)
     {
         const auto scene    = scenes::BuildCrowd(static_cast<std::uint32_t>(state.range(0)));
-        auto       app      = scenes::CreateFreyrApp(scene.nodes.size() * 2 + 4'096);
+        auto       app      = scenes::CreateFreyrApp();
         auto&      registry = *app->registry;
         const auto entities = scenes::LoadFreyr(registry, scene);
         auto       manager  = registry.GetHierarchyManager();

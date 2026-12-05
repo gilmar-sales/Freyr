@@ -27,7 +27,7 @@ namespace
                            {
                                freyr.WithResource(TimeResource {.delta = 0.016f, .total = 1.f})
                                    .WithOptions([](fr::FreyrOptionsBuilder& options) {
-                                       options.WithMaxEntities(64).WithThreadCount(1);
+                                       options.WithThreadCount(1);
                                    });
                            })
                        .Build<EmptyApp>();

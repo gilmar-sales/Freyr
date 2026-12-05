@@ -6,7 +6,6 @@
 #include <exception>
 #include <memory>
 #include <mutex>
-#include <new>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -25,7 +24,7 @@ namespace rigtorp
             struct alignas(CacheLineSize) Slot
             {
                 alignas(CacheLineSize) std::atomic<std::uint64_t> sequence { 0 };
-                alignas(T) std::byte storage[sizeof(T)];
+                alignas(T) std::byte storage[sizeof(T)]{};
 
                 template <typename... Args>
                 void construct(Args&&... args) noexcept

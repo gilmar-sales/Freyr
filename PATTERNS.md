@@ -13,8 +13,8 @@ Patterns actually used in the codebase, with where they live. Follow them when e
 
 ### Entity model
 - `Entity` is a dense `uint32_t` index; `EntityHandle {entity, generation}` is the only safe long-lived reference (stale-handle detection via per-slot generation counters in `EntityManager`).
-- `ComponentManager::mEntityIndexes` is a flat vector pre-allocated to `MaxEntities`: entity → `{Archetype*, ArchetypeChunk*}` in O(1), no hashing.
-- IDs are recycled through a bounded lock-free MPMC free-list; `mAlive` / `mGenerations` are pre-allocated atomic arrays.
+- `ComponentManager::mEntityIndexes` is a `PagedArray` (pages of 64 Ki, allocated on demand, never moved): entity → `{Archetype*, ArchetypeChunk*}` in O(1), no hashing.
+- IDs are recycled through an unbounded lock-free MPMC free-list (`rigtorp::UnboundedMPMCQueue`); `mAlive` / `mGenerations` are `PagedArray`s of atomics.
 
 ### Removal & migration
 - **Swap-and-pop** everywhere (SparseSet dense array, `ComponentArray::Remove`): O(1), keeps arrays dense, does **not** preserve order — never rely on iteration order.
@@ -31,7 +31,7 @@ Patterns actually used in the codebase, with where they live. Follow them when e
 
 ### Memory/concurrency hygiene
 - `alignas(64)` on hot atomics (`TaskCounter`, `RwLock`, chunk task counters, `HierarchyWorkQueue` counters) to avoid false sharing — do the same for new shared atomics.
-- Pre-allocate/reserve (`MaxEntities` arrays, `reserve(1024)` on archetype containers, chunk-capacity-sized columns). Avoid per-frame allocation in hot paths.
+- Pre-allocate/reserve (`reserve(1024)` on archetype containers, chunk-capacity-sized columns). Avoid per-frame allocation in hot paths.
 - Batched mutation bindings use a 4 KiB stack buffer with heap fallback (`MutationAggregator.cpp`, `kBindingStackBytes`).
 - Components are PODs: no owning raw pointers, keep them small (≤ 64 B ideal), split "god" components by access pattern, use empty tag structs for classification.
 
@@ -91,7 +91,7 @@ Patterns actually used in the codebase, with where they live. Follow them when e
 - Profile first (`FREYR_PROFILING=ON`, RelWithDebInfo, open `.pftrace` in ui.perfetto.dev).
 - Tune `ArchetypeChunkCapacity` to callback weight (smaller for light callbacks → more tasks; larger for heavy callbacks).
 - `WithAllPhysicalCores()`; don't oversubscribe; leave a core for the main thread if it does real work.
-- Size `MaxEntities` for worst case; avoid per-frame result-collecting queries (`EntitiesWith`, `Iterate`) in hot paths.
+- Avoid per-frame result-collecting queries (`EntitiesWith`, `Iterate`) in hot paths.
 
 **Engineering**
 - Every bug fix ships with a focused regression test named after the broken behavior, next to the module's specs.

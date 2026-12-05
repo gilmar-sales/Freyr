@@ -21,7 +21,7 @@ namespace
                            {
                                freyr.WithComponent<ChangeHealth>().WithOptions(
                                    [](fr::FreyrOptionsBuilder& options) {
-                                       options.WithMaxEntities(256).WithThreadCount(2);
+                                       options.WithThreadCount(2);
                                    });
                            })
                        .Build<EmptyApp>();

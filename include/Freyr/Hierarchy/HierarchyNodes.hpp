@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Freyr/Base/Entity.hpp"
+#include "Freyr/Containers/PagedArray.hpp"
 #include "Freyr/Containers/SparseSet.hpp"
 
 #include <cstdint>
@@ -23,17 +24,28 @@ namespace FREYR_NAMESPACE
     class DenseHierarchyNodes
     {
       public:
-        explicit DenseHierarchyNodes(std::size_t capacity) : mNodes(capacity) {}
+        [[nodiscard]] HierarchyNode* Find(Entity entity) { return mNodes.Find(entity); }
+        [[nodiscard]] const HierarchyNode* Find(Entity entity) const { return mNodes.Find(entity); }
 
-        [[nodiscard]] HierarchyNode*       Find(Entity entity) { return &mNodes[entity]; }
-        [[nodiscard]] const HierarchyNode* Find(Entity entity) const { return &mNodes[entity]; }
-        [[nodiscard]] HierarchyNode&       Get(Entity entity) { return mNodes[entity]; }
-        [[nodiscard]] const HierarchyNode& Get(Entity entity) const { return mNodes[entity]; }
-        HierarchyNode&                     Ensure(Entity entity) { return mNodes[entity]; }
-        void                               Release(Entity entity) { mNodes[entity] = HierarchyNode {}; }
+        [[nodiscard]] HierarchyNode& Get(Entity entity) { return mNodes.Ensure(entity); }
+        [[nodiscard]] const HierarchyNode& Get(Entity entity) const
+        {
+            const HierarchyNode* node = mNodes.Find(entity);
+            return node ? *node : kEmptyNode;
+        }
+
+        HierarchyNode& Ensure(Entity entity) { return mNodes.Ensure(entity); }
+
+        void Release(Entity entity)
+        {
+            if (HierarchyNode* node = mNodes.Find(entity))
+                *node = HierarchyNode {};
+        }
 
       private:
-        std::vector<HierarchyNode> mNodes;
+        static constexpr HierarchyNode kEmptyNode {};
+
+        PagedArray<HierarchyNode> mNodes;
     };
 
     class SparseHierarchyNodes

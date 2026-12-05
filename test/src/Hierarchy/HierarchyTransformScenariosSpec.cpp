@@ -53,7 +53,7 @@ namespace
                             .WithExtension<fr::FreyrExtension>([mode = GetParam()](fr::FreyrExtension& freyr) {
                            freyr.WithHierarchyPropagation<fr::Transform3DPolicy>().WithOptions(
                                [mode](fr::FreyrOptionsBuilder& options) {
-                                   options.WithMaxEntities(8192).WithThreadCount(4).WithHierarchyStorage(mode);
+                                   options.WithThreadCount(4).WithHierarchyStorage(mode);
                                });
                             })
                             .Build<EmptyApp>();

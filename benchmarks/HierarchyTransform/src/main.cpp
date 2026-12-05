@@ -23,14 +23,13 @@ namespace
         skr::Arc<fr::Registry> registry;
     };
 
-    auto CreateRegistry(std::size_t maxEntities = 150'000, std::uint64_t threadCount = 4)
+    auto CreateRegistry(std::uint64_t threadCount = 4)
     {
         return skr::ApplicationBuilder()
-            .WithExtension<fr::FreyrExtension>([maxEntities, threadCount](fr::FreyrExtension& freyr) {
+            .WithExtension<fr::FreyrExtension>([threadCount](fr::FreyrExtension& freyr) {
                 freyr.WithHierarchyPropagation<fr::Mat4TransformPolicy>().WithOptions(
-                    [maxEntities, threadCount](fr::FreyrOptionsBuilder& builder) {
-                        builder.WithMaxEntities(maxEntities)
-                            .WithArchetypeChunkCapacity(512)
+                    [threadCount](fr::FreyrOptionsBuilder& builder) {
+                        builder.WithArchetypeChunkCapacity(512)
                             .WithThreadCount(threadCount);
                     });
             })
@@ -135,7 +134,7 @@ namespace
 static void BM_Hierarchy_SetParent(benchmark::State& state)
 {
     const auto n        = static_cast<std::size_t>(state.range(0));
-    auto       app      = CreateRegistry(n + 16);
+    auto       app      = CreateRegistry();
     auto&      registry = *app->registry;
 
     std::vector<fr::Entity> entities;
@@ -184,7 +183,7 @@ static void BM_Hierarchy_CascadeDestroy(benchmark::State& state)
     for (auto _ : state)
     {
         state.PauseTiming();
-        auto       app      = CreateRegistry(ParamsFor(topology).targetNodes + 1'000);
+        auto       app      = CreateRegistry();
         auto&      registry = *app->registry;
         const auto tree     = SpawnTree(registry, topology);
         state.ResumeTiming();
@@ -199,7 +198,7 @@ static void BM_Propagate_Static(benchmark::State& state)
 {
     const auto topology = static_cast<Topology>(state.range(0));
     const auto params   = ParamsFor(topology);
-    auto       app      = CreateRegistry(params.targetNodes + 1'000);
+    auto       app      = CreateRegistry();
     auto&      registry = *app->registry;
     SpawnTree(registry, params);
 
@@ -215,7 +214,7 @@ static void BM_Propagate_Animated(benchmark::State& state)
     const auto topology    = static_cast<Topology>(state.range(0));
     const auto probability = static_cast<float>(state.range(1)) / 100.f;
     const auto params      = ParamsFor(topology);
-    auto       app         = CreateRegistry(params.targetNodes + 1'000);
+    auto       app         = CreateRegistry();
     auto&      registry    = *app->registry;
     const auto tree        = SpawnTree(registry, params);
     std::mt19937 rng(123);
@@ -241,7 +240,7 @@ static void BM_Propagate_Mode(benchmark::State& state)
     const auto mode     = state.range(1) == 0 ? fr::HierarchyPropagationMode::LevelSync
                                               : fr::HierarchyPropagationMode::WorkSharing;
     const auto params   = ParamsFor(topology);
-    auto       app      = CreateRegistry(params.targetNodes + 1'000);
+    auto       app      = CreateRegistry();
     auto&      registry = *app->registry;
     registry.GetHierarchyManager()->SetPropagationMode(mode);
     SpawnTree(registry, params);
@@ -260,7 +259,7 @@ static void BM_Propagate_ThreadScale(benchmark::State& state)
     const auto mode        = state.range(2) == 0 ? fr::HierarchyPropagationMode::LevelSync
                                                  : fr::HierarchyPropagationMode::WorkSharing;
     const auto params      = ParamsFor(topology);
-    auto       app         = CreateRegistry(params.targetNodes + 1'000, threadCount);
+    auto       app         = CreateRegistry(threadCount);
     auto&      registry    = *app->registry;
     registry.GetHierarchyManager()->SetPropagationMode(mode);
     SpawnTree(registry, params);

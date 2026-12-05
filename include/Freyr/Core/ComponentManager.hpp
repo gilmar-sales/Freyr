@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Freyr/Containers/Archetype.hpp"
+#include "Freyr/Containers/PagedArray.hpp"
 #include "Freyr/Core/ArchetypeMatchIndex.hpp"
 #include "Freyr/Core/ComponentTicks.hpp"
 #include "Freyr/Serialization/SnapshotCodec.hpp"
@@ -33,14 +34,11 @@ namespace FREYR_NAMESPACE
     class ComponentManager
     {
       public:
-        explicit ComponentManager(const skr::Arc<FreyrOptions>&         freyrOptions,
-                                  const skr::Arc<skr::ServiceProvider>& serviceProvider) :
-            mMaxEntities(freyrOptions->MaxEntities), mServiceProvider(serviceProvider),
-            mRegisteredComponents(1024)
+        explicit ComponentManager(const skr::Arc<skr::ServiceProvider>& serviceProvider) :
+            mServiceProvider(serviceProvider), mRegisteredComponents(1024)
         {
             mArchetypes.reserve(1024);
             mArchetypesBySignature.reserve(1024);
-            SetMaxEntities(mMaxEntities);
         }
 
         ~ComponentManager()
@@ -48,8 +46,6 @@ namespace FREYR_NAMESPACE
             mArchetypesBySignature.clear();
             mArchetypes.clear();
         }
-
-        void SetMaxEntities(const Entity maxEntities) { mEntityIndexes.resize(maxEntities); }
 
         void AdvanceTick()
         {
@@ -364,7 +360,7 @@ namespace FREYR_NAMESPACE
             chunk     = nullptr;
         }
 
-        inline EntityIndex& GetEntityIndex(const Entity& entity) { return mEntityIndexes[entity]; }
+        inline EntityIndex& GetEntityIndex(const Entity& entity) { return mEntityIndexes.Ensure(entity); }
 
         Entity CloneEntity(const Entity source)
         {
@@ -760,15 +756,13 @@ namespace FREYR_NAMESPACE
         friend class SnapshotWriter;
         friend class SnapshotReader;
 
-        Entity mMaxEntities;
-
         skr::WeakArc<skr::ServiceProvider>                                mServiceProvider;
         SparseSet<ComponentId>                                            mRegisteredComponents;
         std::vector<skr::Arc<Archetype>>                                  mArchetypes;
         std::unordered_map<Signature, skr::Arc<Archetype>, SignatureHash> mArchetypesBySignature;
         std::unordered_map<ComponentId, std::vector<Archetype*>>          mArchetypesByComponent;
         mutable ArchetypeMatchIndex                                       mMatchIndex;
-        std::vector<EntityIndex>                                          mEntityIndexes;
+        PagedArray<EntityIndex>                                           mEntityIndexes;
         RwLock                                                            mEntityIndexesLock;
         TaskQueue                                                         mPendingMutations;
         std::unordered_map<ComponentId, SnapshotCodec>                    mSnapshotCodecs;

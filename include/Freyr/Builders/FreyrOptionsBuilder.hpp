@@ -19,19 +19,6 @@ namespace FREYR_NAMESPACE
         FreyrOptionsBuilder() = default;
 
         /**
-         * @brief Sets the maximum number of entities allowed in the scene.
-         *
-         * @param maxEntities  Upper bound for entity creation
-         * @return Reference to this builder for chaining
-         */
-        FreyrOptionsBuilder& WithMaxEntities(const size_t maxEntities)
-        {
-            mMaxEntities = maxEntities;
-
-            return *this;
-        }
-
-        /**
          * @brief Sets the number of entities per archetype chunk.
          *
          * @param archetypeChunkCapacity  Entities per chunk (affects memory layout and cache
@@ -81,8 +68,8 @@ namespace FREYR_NAMESPACE
         /**
          * @brief Selects how per-entity hierarchy nodes are stored.
          *
-         * Dense indexes nodes directly by entity (fastest traversal, memory sized by
-         * MaxEntities). Sparse keeps nodes in a paged sparse set (memory proportional to the
+         * Dense indexes nodes directly by entity through pages allocated on demand (fastest
+         * traversal). Sparse keeps nodes in a paged sparse set (memory proportional to the
          * entities that take part in the hierarchy, one extra indirection per hop).
          *
          * @param storage  Hierarchy node storage layout
@@ -109,9 +96,6 @@ namespace FREYR_NAMESPACE
             if (mThreadCount.has_value() && mThreadCount.value() > 0)
                 options->ThreadCount = mThreadCount.value();
 
-            if (mMaxEntities.has_value())
-                options->MaxEntities = mMaxEntities.value();
-
             if (mArchetypeChunkCapacity.has_value())
                 options->ArchetypeChunkCapacity = mArchetypeChunkCapacity.value();
 
@@ -122,7 +106,6 @@ namespace FREYR_NAMESPACE
         }
 
       private:
-        std::optional<size_t> mMaxEntities;
         std::optional<size_t> mArchetypeChunkCapacity;
         std::optional<size_t> mThreadCount;
         std::optional<HierarchyStorageMode> mHierarchyStorage;

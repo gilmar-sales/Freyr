@@ -160,7 +160,7 @@ static void ArchetypeLookup(benchmark::State& state)
             .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
                 freyr
                     .WithOptions([](fr::FreyrOptionsBuilder& builder) {
-                        builder.WithMaxEntities(2 * 1024 * 1024).WithArchetypeChunkCapacity(512);
+                        builder.WithArchetypeChunkCapacity(512);
                     })
                     .WithComponent<T0>()
                     .WithComponent<T1>()
@@ -201,11 +201,10 @@ static void EachAsyncMultiPass(benchmark::State& state)
 
     const auto app =
         skr::ApplicationBuilder()
-            .WithExtension<fr::FreyrExtension>([entityCount](fr::FreyrExtension& freyr) {
+            .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
                 freyr
-                    .WithOptions([entityCount](fr::FreyrOptionsBuilder& builder) {
-                        builder.WithMaxEntities(entityCount + 1024)
-                            .WithArchetypeChunkCapacity(512)
+                    .WithOptions([](fr::FreyrOptionsBuilder& builder) {
+                        builder.WithArchetypeChunkCapacity(512)
                             .WithAllPhysicalCores();
                     })
                     .WithComponent<Position>()

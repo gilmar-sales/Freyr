@@ -3,8 +3,8 @@
 #include "Freyr/Base/Entity.hpp"
 #include "Freyr/Containers/ComponentArray.hpp"
 #include "Freyr/Core/ComponentTicks.hpp"
-#include "Freyr/Core/Profiling.hpp"
-#include "Freyr/Core/ThreadPool.hpp"
+#include "Freyr/Diagnostics/Profiling.hpp"
+#include "Freyr/Concurrency/ThreadPool.hpp"
 #include "Freyr/Meta/EntityOptionalInvoke.hpp"
 #include "Freyr/Meta/Iteration.hpp"
 

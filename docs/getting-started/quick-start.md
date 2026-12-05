@@ -7,19 +7,19 @@ updated by a `MovementSystem`, running in parallel across 8 threads.
 
 ## 1. Define components
 
-Components are plain data structs that inherit from `fr::Component`. They hold **only data** — no logic, no methods.
+Components are plain data structs (aggregates) that need no base class. They hold **only data** — no logic, no methods.
 
 ```cpp
 // components.hpp
 #include <Freyr/Freyr.hpp>
 
-struct Position : fr::Component {
+struct Position {
     float x = 0.f;
     float y = 0.f;
     float z = 0.f;
 };
 
-struct Velocity : fr::Component {
+struct Velocity {
     float dx = 0.f;
     float dy = 0.f;
     float dz = 0.f;

@@ -1,13 +1,13 @@
 #pragma once
 
-#include "MPMCQueue.hpp"
+#include "Freyr/Concurrency/MPMCQueue.hpp"
 
 #include <cmath>
 
 #include "Freyr/Containers/ArchetypeChunk.hpp"
 #include "Freyr/Containers/Signature.hpp"
 #include "Freyr/Core/FreyrOptions.hpp"
-#include "Freyr/Core/ThreadPool.hpp"
+#include "Freyr/Concurrency/ThreadPool.hpp"
 
 namespace FREYR_NAMESPACE
 {

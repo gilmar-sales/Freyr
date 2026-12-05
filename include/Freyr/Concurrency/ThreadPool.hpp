@@ -2,8 +2,8 @@
 
 #include <Skirnir/Skirnir.hpp>
 
-#include "Freyr/Containers/UnboundedMPMCQueue.hpp"
-#include "Freyr/Core/TaskCounter.hpp"
+#include "Freyr/Concurrency/UnboundedMPMCQueue.hpp"
+#include "Freyr/Concurrency/TaskCounter.hpp"
 
 namespace FREYR_NAMESPACE
 {

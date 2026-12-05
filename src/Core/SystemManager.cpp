@@ -1,7 +1,7 @@
 #include <Freyr/Core/SystemManager.hpp>
 
-#include <Freyr/Core/MutationAggregator.hpp>
-#include <Freyr/Core/Profiling.hpp>
+#include <Freyr/Query/MutationAggregator.hpp>
+#include <Freyr/Diagnostics/Profiling.hpp>
 #include <Freyr/Core/Registry.hpp>
 
 #include <algorithm>

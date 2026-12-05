@@ -1,16 +1,16 @@
 #pragma once
 
-#include "../EmptyApp.hpp"
+#include "../../EmptyApp.hpp"
 
 #include "gtest/gtest.h"
 
 #include <Freyr/Freyr.hpp>
 
-#include "../Components/DecayComponent.hpp"
-#include "../Components/ModelComponent.hpp"
-#include "../Components/NameComponent.hpp"
-#include "../Components/PositionComponent.hpp"
-#include "../Components/VelocityComponent.hpp"
+#include "../../Components/DecayComponent.hpp"
+#include "../../Components/ModelComponent.hpp"
+#include "../../Components/NameComponent.hpp"
+#include "../../Components/PositionComponent.hpp"
+#include "../../Components/VelocityComponent.hpp"
 
 #include <string>
 #include <tuple>

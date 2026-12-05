@@ -1,4 +1,4 @@
-#include "Freyr/Core/Profiling.hpp"
+#include "Freyr/Diagnostics/Profiling.hpp"
 
 #ifdef FREYR_PROFILING
     #include <chrono>

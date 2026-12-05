@@ -1,7 +1,7 @@
 #include <benchmark/benchmark.h>
 
-#include <Freyr/Containers/MPMCQueue.hpp>
-#include <Freyr/Containers/UnboundedMPMCQueue.hpp>
+#include <Freyr/Concurrency/MPMCQueue.hpp>
+#include <Freyr/Concurrency/UnboundedMPMCQueue.hpp>
 
 #include <atomic>
 #include <cstdint>

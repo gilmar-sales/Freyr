@@ -146,7 +146,7 @@ entities touched by the callback.
 **Thread safety:** Not thread-safe — runs on the calling thread.
 
 ```cpp
-struct TransformComponent : fr::Component {
+struct TransformComponent {
     float matrix[16];
 };
 

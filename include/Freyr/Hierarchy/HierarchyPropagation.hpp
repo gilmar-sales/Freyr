@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Freyr/Core/FreyrOptions.hpp"
-#include "Freyr/Core/Processor.hpp"
-#include "Freyr/Core/ThreadPool.hpp"
+#include "Freyr/Concurrency/Processor.hpp"
+#include "Freyr/Concurrency/ThreadPool.hpp"
 #include "Freyr/Hierarchy/HierarchyManager.hpp"
 #include "Freyr/Hierarchy/HierarchyPropagationMode.hpp"
 #include "Freyr/Hierarchy/HierarchyPropagationPolicy.hpp"

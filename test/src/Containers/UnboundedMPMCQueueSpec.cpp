@@ -1,4 +1,4 @@
-#include <Freyr/Containers/UnboundedMPMCQueue.hpp>
+#include <Freyr/Concurrency/UnboundedMPMCQueue.hpp>
 
 #include <gtest/gtest.h>
 

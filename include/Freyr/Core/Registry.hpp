@@ -5,13 +5,13 @@
 #include "Freyr/Core/ComponentManager.hpp"
 #include "Freyr/Core/EntityManager.hpp"
 #include "Freyr/Core/EventManager.hpp"
-#include "Freyr/Core/MutationAggregator.hpp"
+#include "Freyr/Query/MutationAggregator.hpp"
 #include "Freyr/Core/ObserverManager.hpp"
-#include "Freyr/Core/Profiling.hpp"
-#include "Freyr/Core/Query.hpp"
+#include "Freyr/Diagnostics/Profiling.hpp"
+#include "Freyr/Query/Query.hpp"
 #include "Freyr/Core/ResourceManager.hpp"
 #include "Freyr/Core/SystemManager.hpp"
-#include "Freyr/Core/ThreadPool.hpp"
+#include "Freyr/Concurrency/ThreadPool.hpp"
 #include "Freyr/Hierarchy/HierarchyManager.hpp"
 
 namespace FREYR_NAMESPACE
@@ -422,42 +422,25 @@ namespace FREYR_NAMESPACE
             return mSystemManager->IsSystemRegistered<T>();
         }
 
-        [[nodiscard]] bool IsSystemRegistered(const SystemId systemId) const
-        {
-            return mSystemManager->IsSystemRegistered(systemId);
-        }
+        [[nodiscard]] bool IsSystemRegistered(const SystemId systemId) const;
 
         /**
          * @brief Looks up a pipeline id by name (e.g. "Main").
          */
-        [[nodiscard]] std::optional<int32_t> FindPipelineId(const std::string_view name) const
-        {
-            return mSystemManager->FindPipelineId(name);
-        }
+        [[nodiscard]] std::optional<int32_t> FindPipelineId(const std::string_view name) const;
 
-        [[nodiscard]] bool HasPipeline(const int32_t pipelineId) const
-        {
-            return mSystemManager->HasPipeline(pipelineId);
-        }
+        [[nodiscard]] bool HasPipeline(const int32_t pipelineId) const;
 
         int32_t RegisterPipeline(const std::string_view name, const float rate = 0.0f)
         {
             return RegisterPipeline(name, rate, static_cast<std::size_t>(-1));
         }
 
-        int32_t RegisterPipeline(const std::string_view name, const float rate,
-                                 const std::size_t index)
-        {
-            const float interval = rate > 0.0f ? 1.0f / rate : 0.0f;
-            return mSystemManager->RegisterPipeline(name, interval, index);
-        }
+        int32_t RegisterPipeline(const std::string_view name, const float rate, const std::size_t index);
 
         [[nodiscard]] bool UnregisterPipeline(int32_t pipelineId);
 
-        [[nodiscard]] bool MovePipeline(const int32_t pipelineId, const std::size_t index)
-        {
-            return mSystemManager->MovePipeline(pipelineId, index);
-        }
+        [[nodiscard]] bool MovePipeline(const int32_t pipelineId, const std::size_t index);
 
         /**
          * @brief Enables or disables a pipeline for subsequent Update cycles.
@@ -465,25 +448,13 @@ namespace FREYR_NAMESPACE
          * Disabled pipelines do not run PreUpdate/Update/PostUpdate and do not
          * accumulate fixed-rate debt.
          */
-        void SetPipelineEnabled(const int32_t pipelineId, const bool enabled)
-        {
-            mSystemManager->SetPipelineEnabled(pipelineId, enabled);
-        }
+        void SetPipelineEnabled(const int32_t pipelineId, const bool enabled);
 
-        [[nodiscard]] bool IsPipelineEnabled(const int32_t pipelineId) const
-        {
-            return mSystemManager->IsPipelineEnabled(pipelineId);
-        }
+        [[nodiscard]] bool IsPipelineEnabled(const int32_t pipelineId) const;
 
-        [[nodiscard]] int32_t GetPipelineCount() const
-        {
-            return mSystemManager->GetPipelineCount();
-        }
+        [[nodiscard]] int32_t GetPipelineCount() const;
 
-        [[nodiscard]] PipelineView GetPipeline(const int32_t pipelineId) const
-        {
-            return mSystemManager->GetPipeline(pipelineId);
-        }
+        [[nodiscard]] PipelineView GetPipeline(const int32_t pipelineId) const;
 
         void ForEachPipeline(auto&& function) const
         {
@@ -495,27 +466,13 @@ namespace FREYR_NAMESPACE
             mSystemManager->ForEachRegisteredSystem(std::forward<decltype(function)>(function));
         }
 
-        [[nodiscard]] std::optional<int32_t> FindPipelineContaining(const SystemId systemId) const
-        {
-            return mSystemManager->FindPipelineContaining(systemId);
-        }
+        [[nodiscard]] std::optional<int32_t> FindPipelineContaining(const SystemId systemId) const;
 
-        void SetPipelineName(const int32_t pipelineId, const std::string_view name)
-        {
-            mSystemManager->SetPipelineName(pipelineId, name);
-        }
+        void SetPipelineName(const int32_t pipelineId, const std::string_view name);
 
-        void SetPipelineRate(const int32_t pipelineId, const float rate)
-        {
-            mSystemManager->SetPipelineRate(pipelineId, rate);
-        }
+        void SetPipelineRate(const int32_t pipelineId, const float rate);
 
-        [[nodiscard]] bool MoveSystem(const SystemId    systemId,
-                                      const int32_t     pipelineId,
-                                      const std::size_t index)
-        {
-            return mSystemManager->MoveSystem(systemId, pipelineId, index);
-        }
+        [[nodiscard]] bool MoveSystem(const SystemId systemId, const int32_t pipelineId, const std::size_t index);
 
         [[nodiscard]] std::size_t ArchetypeCount() const
         {

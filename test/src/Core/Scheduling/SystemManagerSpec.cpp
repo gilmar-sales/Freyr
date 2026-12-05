@@ -2,11 +2,11 @@
 
 #include <Freyr/Freyr.hpp>
 
-#include "../Components/PositionComponent.hpp"
-#include "../EmptyApp.hpp"
-#include "../Systems/CounterSystem.hpp"
-#include "../Systems/MovementSystem.hpp"
-#include "../Systems/ScheduleSystems.hpp"
+#include "../../Components/PositionComponent.hpp"
+#include "../../EmptyApp.hpp"
+#include "../../Systems/CounterSystem.hpp"
+#include "../../Systems/MovementSystem.hpp"
+#include "../../Systems/ScheduleSystems.hpp"
 
 #include <vector>
 

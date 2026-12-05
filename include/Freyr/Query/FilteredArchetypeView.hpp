@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Freyr/Core/ComponentManager.hpp"
-#include "Freyr/Core/Filter.hpp"
+#include "Freyr/Query/Filter.hpp"
 
 #include <cstddef>
 #include <vector>

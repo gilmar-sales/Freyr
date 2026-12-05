@@ -26,8 +26,8 @@ class Player : public GameObject {
 };
 
 // ECS: Entity is an ID, data lives in components
-struct Health : fr::Component { float current, max; };
-struct Position : fr::Component { float x, y; };
+struct Health { float current, max; };
+struct Position { float x, y; };
 
 // Player = Entity 42 + Health + Position + PlayerTag
 auto player = registry->CreateEntity(

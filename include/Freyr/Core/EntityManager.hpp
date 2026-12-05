@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Freyr/Base/Entity.hpp"
-#include "Freyr/Containers/MPMCQueue.hpp"
-#include "Freyr/Core/Assertions.hpp"
+#include "Freyr/Concurrency/MPMCQueue.hpp"
+#include "Freyr/Diagnostics/Assertions.hpp"
 #include "Freyr/Core/FreyrOptions.hpp"
 
 #include <Skirnir/Common.hpp>

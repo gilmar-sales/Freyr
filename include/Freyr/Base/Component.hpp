@@ -17,7 +17,7 @@ namespace FREYR_NAMESPACE
 {
 
     /**
-     * @brief Base type for all ECS components.
+     * @brief Identifier type for ECS components.
      *
      * Components are plain data structs with no logic.
      * They no longer need to inherit from a marker type; any movable,

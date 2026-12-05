@@ -2,7 +2,7 @@
 
 #include "Freyr/Containers/Archetype.hpp"
 #include "Freyr/Containers/Signature.hpp"
-#include "Freyr/Core/Filter.hpp"
+#include "Freyr/Query/Filter.hpp"
 
 #include <functional>
 #include <unordered_map>

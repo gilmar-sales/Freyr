@@ -3,10 +3,11 @@
 #include "Freyr/Containers/Archetype.hpp"
 #include "Freyr/Core/ArchetypeMatchIndex.hpp"
 #include "Freyr/Core/ComponentTicks.hpp"
+#include "Freyr/Serialization/SnapshotCodec.hpp"
 #include "Freyr/Core/EntityManager.hpp"
-#include "Freyr/Core/Filter.hpp"
+#include "Freyr/Query/Filter.hpp"
 #include "Freyr/Core/ObserverManager.hpp"
-#include "Freyr/Core/Profiling.hpp"
+#include "Freyr/Diagnostics/Profiling.hpp"
 #include "Freyr/Serialization/EntityRemapper.hpp"
 
 #include <algorithm>
@@ -27,17 +28,6 @@ namespace FREYR_NAMESPACE
     {
         Archetype*      archetype;
         ArchetypeChunk* archetypeChunk;
-    };
-
-    struct SnapshotCodec
-    {
-        std::string_view name;
-        std::uint32_t    size  = 0;
-        std::uint32_t    align = 0;
-        void (*addFromBytes)(ComponentManager&, Entity, const void*) = nullptr;
-        void (*writeColumn)(ArchetypeChunk*, std::size_t, std::ostream&) = nullptr;
-        void (*remapColumn)(ArchetypeChunk*, std::size_t,
-                            EntityHandle (*)(EntityHandle, void*), void*) = nullptr;
     };
 
     class ComponentManager
@@ -763,50 +753,7 @@ namespace FREYR_NAMESPACE
 
         template <typename T>
             requires IsComponent<T>
-        void RegisterSnapshotCodec()
-        {
-            if constexpr (std::is_trivially_copyable_v<T>)
-            {
-                const auto componentId = GetComponentId<T>();
-                if (mSnapshotCodecs.contains(componentId))
-                    return;
-
-                SnapshotCodec codec {
-                    .name  = TypeNameOf(TypeIdKind::Component, componentId),
-                    .size  = static_cast<std::uint32_t>(sizeof(T)),
-                    .align = static_cast<std::uint32_t>(alignof(T)),
-                    .addFromBytes =
-                        [](ComponentManager& cm, Entity entity, const void* bytes)
-                    {
-                        T value {};
-                        std::memcpy(&value, bytes, sizeof(T));
-                        cm.AddComponentNow(entity, std::move(value));
-                    },
-                .writeColumn =
-                    [](ArchetypeChunk* chunk, std::size_t count, std::ostream& out)
-                {
-                    const auto span = chunk->GetComponentSpan<T>();
-                    FREYR_ASSERT(span.size() >= count);
-                    out.write(reinterpret_cast<const char*>(span.data()),
-                              static_cast<std::streamsize>(count * sizeof(T)));
-                },
-                .remapColumn =
-                    [](ArchetypeChunk* chunk, std::size_t count,
-                       EntityHandle (*map)(EntityHandle, void*), void* ctx)
-                {
-                    if constexpr (!EntityRemapper<T>::kEnabled)
-                        return;
-                    auto span = chunk->GetComponentSpan<T>();
-                    const auto n = std::min(count, span.size());
-                    for (std::size_t i = 0; i < n; ++i)
-                        EntityRemapper<T>::Remap(span[i], [&](EntityHandle h) { return map(h, ctx); });
-                },
-            };
-
-            mSnapshotCodecsByName.emplace(std::string(codec.name), componentId);
-            mSnapshotCodecs.emplace(componentId, codec);
-            }
-        }
+        void RegisterSnapshotCodec();
 
         friend class Registry;
         friend class Query;
@@ -833,3 +780,5 @@ namespace FREYR_NAMESPACE
         std::vector<std::pair<ComponentId, EntityHandle>>                 mRemovedQueryable;
     };
 } // namespace FREYR_NAMESPACE
+
+#include "Freyr/Serialization/ComponentManagerSnapshot.hpp"

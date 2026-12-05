@@ -1,10 +1,10 @@
 #pragma once
 
-#include "Freyr/Core/ChunkView.hpp"
+#include "Freyr/Containers/ChunkView.hpp"
 #include "Freyr/Core/ComponentManager.hpp"
-#include "Freyr/Core/Filter.hpp"
-#include "Freyr/Core/FilteredArchetypeView.hpp"
-#include "Freyr/Core/Profiling.hpp"
+#include "Freyr/Query/Filter.hpp"
+#include "Freyr/Query/FilteredArchetypeView.hpp"
+#include "Freyr/Diagnostics/Profiling.hpp"
 #include "Freyr/Meta/CallableComponents.hpp"
 #include "Freyr/Meta/EntityOptionalInvoke.hpp"
 

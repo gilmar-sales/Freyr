@@ -306,7 +306,7 @@ system phase via `RunPhase`, or `Registry::ExecuteTasks` outside `Update`):
 3. If multiple mutations match the same chunk, fuse them into a **single pass** over entities
 4. `StartTasks` + `WaitForAllTasks` drain the thread pool
 
-Implementation lives in [`MutationAggregator.cpp`](../../src/Core/MutationAggregator.cpp):
+Implementation lives in [`MutationAggregator.cpp`](../../src/Query/MutationAggregator.cpp):
 `CollectMatchingMutationIndexes`, `RunSingleMutation`, `RunBatchedMutations`.
 
 ---
@@ -322,7 +322,7 @@ Given a callable `F`, the pipeline is:
 2. **`ConcreteCallOperator`** — reject generic lambdas (`auto` parameters); all types must be concrete
 3. **`ComponentsTupleInfo`** — walk parameters left to right:
    - Skip an optional leading `Entity` (must be typed as `Entity`, not `auto`)
-   - Collect every parameter whose type derives from `Component`
+   - Collect every parameter whose type satisfies `IsComponent`
    - Produce `std::tuple<Ts...>` via spliced reflection `[:detail::ComponentsTupleInfo<F>():]`
 4. **`components_tuple_t<F>`** — public alias consumed by `Query::Map(f)`, `Mutation::Each(f)`, etc.
 

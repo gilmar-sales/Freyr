@@ -96,7 +96,7 @@ Smaller components = more fit in cache = faster iteration.
 
 ```cpp
 // POOR: Giant blob component — all systems pay for data they don't use
-struct EntityData : fr::Component {
+struct EntityData {
     float x, y, z;           // position
     float dx, dy, dz;        // velocity
     float maxHp, hp;         // health
@@ -107,11 +107,11 @@ struct EntityData : fr::Component {
 };
 
 // BETTER: Split into focused components
-struct Position  : fr::Component { float x, y, z; };
-struct Velocity  : fr::Component { float dx, dy, dz; };
-struct Health    : fr::Component { float max, current; };
-struct TeamTag   : fr::Component { int teamId; };
-struct NameTag   : fr::Component { char name[64]; };
+struct Position { float x, y, z; };
+struct Velocity { float dx, dy, dz; };
+struct Health { float max, current; };
+struct TeamTag { int teamId; };
+struct NameTag { char name[64]; };
 ```
 
 Now `MovementSystem` only reads `Position` + `Velocity` (24 bytes) instead of the full blob (100+ bytes).
@@ -122,12 +122,12 @@ Trivially copyable types enable `memcpy`-based component migration:
 
 ```cpp
 // FAST: Trivially copyable → memcpy during migration
-struct Position : fr::Component {
+struct Position {
     float x, y, z;
 };
 
 // SLOWER: Non-trivial copy → element-wise copy
-struct StringComponent : fr::Component {
+struct StringComponent {
     std::string value; // copy involves allocation
 };
 ```
@@ -137,9 +137,9 @@ struct StringComponent : fr::Component {
 An empty struct costs **zero bytes** of component storage but is useful for filtering:
 
 ```cpp
-struct DeadTag   : fr::Component {};
-struct PlayerTag : fr::Component {};
-struct EnemyTag  : fr::Component {};
+struct DeadTag {};
+struct PlayerTag {};
+struct EnemyTag {};
 ```
 
 ```cpp
@@ -258,7 +258,7 @@ void Update(float dt) override {
 }
 
 // BETTER: Check tag in system logic instead
-struct FrozenTag : fr::Component { float timer; };
+struct FrozenTag { float timer; };
 
 // In system: check timer instead of adding/removing
 mRegistry->CreateMutation()->Each([dt](Entity e, FrozenTag& f) {

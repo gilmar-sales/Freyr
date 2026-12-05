@@ -6,6 +6,8 @@
 #include "../Components/NameComponent.hpp"
 #include "../Components/PositionComponent.hpp"
 
+#include <atomic>
+#include <thread>
 #include <vector>
 
 class SparseSetSpec : public ::testing::Test
@@ -224,4 +226,45 @@ TEST_F(SparseSetSpec, FindShouldReportAbsentKeysAfterRemoveSwapAndOnTouchedPages
     set.insert(0);
     EXPECT_EQ(set.find(0), 0u);
     EXPECT_FALSE(set.contains(4'100));
+}
+
+TEST_F(SparseSetSpec, ConcurrentSwapsToSameTargetShouldNotDuplicateOrDropKeys)
+{
+    constexpr int        Iterations = 5000;
+    constexpr fr::Entity Target     = 3;
+
+    for (int i = 0; i < Iterations; ++i)
+    {
+        // Arrange
+        auto set = fr::SparseSet<fr::Entity>();
+        set.insert(1);
+        set.insert(2);
+
+        std::atomic<int>  arrived { 0 };
+        std::atomic<bool> go { false };
+
+        auto swapFrom = [&](const fr::Entity source) {
+            arrived.fetch_add(1, std::memory_order_acq_rel);
+            while (!go.load(std::memory_order_acquire))
+            {
+            }
+            set.swap(source, Target);
+        };
+
+        // Act
+        std::thread first(swapFrom, 1);
+        std::thread second(swapFrom, 2);
+        while (arrived.load(std::memory_order_acquire) < 2)
+        {
+        }
+        go.store(true, std::memory_order_release);
+        first.join();
+        second.join();
+
+        // Assert
+        ASSERT_EQ(set.size(), 2u) << "iteration " << i;
+        ASSERT_TRUE(set.contains(Target)) << "iteration " << i;
+        ASSERT_EQ(static_cast<int>(set.contains(1)) + static_cast<int>(set.contains(2)), 1)
+            << "iteration " << i;
+    }
 }

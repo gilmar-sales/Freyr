@@ -80,3 +80,13 @@ TEST_F(MoveOnlyComponentSpec, MigrationShouldPreserveMoveOnlyValue)
         }));
     ASSERT_TRUE(visited);
 }
+
+TEST_F(MoveOnlyComponentSpec, CloneShouldAbortWhenComponentIsMoveOnly)
+{
+    MoveOnlyHolder holder;
+    holder.value = std::make_unique<int>(7);
+    const auto entity = mRegistry->CreateEntity(std::move(holder));
+    mRegistry->ExecuteTasks();
+
+    EXPECT_DEATH((void) mRegistry->Clone(entity), "");
+}

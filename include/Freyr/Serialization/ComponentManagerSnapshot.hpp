@@ -15,8 +15,6 @@ namespace FREYR_NAMESPACE
         if constexpr (std::is_trivially_copyable_v<T>)
         {
             const auto componentId = GetComponentId<T>();
-            if (mSnapshotCodecs.contains(componentId))
-                return;
 
             SnapshotCodec codec {
                 .name  = TypeNameOf(TypeIdKind::Component, componentId),

@@ -96,7 +96,7 @@ freyr.WithComponent<TransformComponent>();
     Failing to register a component results in a runtime assertion (`FREYR_ASSERT`).
 
 **Template parameter:**
-- `T` — must satisfy `fr::IsComponent` (i.e. inherit from `fr::Component`)
+- `T` — must satisfy `fr::IsComponent` (an aggregate, movable, default-initializable struct that is not an event)
 
 ---
 

@@ -90,8 +90,8 @@ flowchart LR
 ```cpp
 #include <Freyr/Freyr.hpp>
 
-struct Position : fr::Component { float x, y, z; };
-struct Velocity : fr::Component { float dx, dy, dz; };
+struct Position { float x, y, z; };
+struct Velocity { float dx, dy, dz; };
 
 class MovementSystem : public fr::System {
 public:

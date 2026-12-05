@@ -6,12 +6,12 @@ Components are the **data layer** of the ECS. They hold entity state and contain
 
 ## Defining a component
 
-Inherit from `fr::Component` and add your fields:
+Declare a plain struct with your fields. No base class or registration is required:
 
 ```cpp
 #include <Freyr/Freyr.hpp>
 
-struct Transform : fr::Component {
+struct Transform {
     float x        = 0.f;
     float y        = 0.f;
     float z        = 0.f;
@@ -26,11 +26,11 @@ struct Transform : fr::Component {
 
 ### Rules
 
-- Inherit from `fr::Component` (empty base)
+- Plain aggregate: no base class needed
 - **No virtual methods** — components are value types
 - **No logic** — behaviour belongs in systems
 - All fields should have sensible defaults so `T {}` produces a valid state
-- Components are copyable (they are duplicated during archetype migration)
+- Components must be movable (they are moved during archetype migration); operations that duplicate entities, such as `Clone`, also require copyable types
 
 ---
 
@@ -39,10 +39,10 @@ struct Transform : fr::Component {
 A component with no fields acts as a **tag** — useful to mark entities without adding data overhead:
 
 ```cpp
-struct PlayerTag : fr::Component {};
-struct DeadTag   : fr::Component {};
-struct EnemyTag  : fr::Component {};
-struct EditorOnly : fr::Component {};
+struct PlayerTag {};
+struct DeadTag {};
+struct EnemyTag {};
+struct EditorOnly {};
 ```
 
 Tags cost **zero bytes** in component storage because they have no fields, but they occupy a slot in the
@@ -122,9 +122,9 @@ Inspect live storage from an editor via `Registry::ForEachArchetype` (`GetName`,
 `ForEachComponent`). `TypeNameOf(TypeIdKind::Component, id)` resolves the same names from a raw id.
 
 ```cpp
-struct Position : fr::Component {};
-struct Velocity : fr::Component {};
-struct Health   : fr::Component {};
+struct Position {};
+struct Velocity {};
+struct Health {};
 
 // Same name → same id for the life of the process (order of first registration assigns the dense index)
 fr::GetComponentId<Position>();
@@ -136,18 +136,22 @@ fr::GetComponentId<Health>();
 
 ## Concept check
 
-The `fr::IsComponent` concept validates that a type derives from `fr::Component`:
+The `fr::IsComponent` concept accepts any aggregate, movable, default-initializable type that is neither an event
+nor a `Remove<T>` tag:
 
 ```cpp
 template <typename T>
-concept IsComponent = std::is_base_of_v<fr::Component, std::remove_reference_t<T>>;
+concept IsComponent = std::is_aggregate_v<std::remove_cvref_t<T>> &&
+    std::movable<std::remove_cvref_t<T>> &&
+    std::default_initializable<std::remove_cvref_t<T>> &&
+    !IsEvent<std::remove_cvref_t<T>> && !is_remove<std::remove_cvref_t<T>>::value;
 ```
 
 Hierarchy **Local** components (sources for dirty-tree propagation) derive from `fr::HierarchyLocal`
-instead, which itself derives from `Component` and adds `bool isDirty`:
+instead, which adds `bool isDirty`:
 
 ```cpp
-struct HierarchyLocal : Component { bool isDirty = false; };
+struct HierarchyLocal { bool isDirty = false; };
 
 template <typename T>
 concept IsHierarchyLocal = std::is_base_of_v<HierarchyLocal, std::remove_reference_t<T>>;
@@ -167,7 +171,7 @@ Split large component types into focused ones:
 
 ```cpp
 // AVOID: Giant blob
-struct Unit : fr::Component {
+struct Unit {
     float x, y, z;      // every system loads these
     float hp, maxHp;    // only HealthSystem needs these
     int   team;         // only AISystem needs this
@@ -175,10 +179,10 @@ struct Unit : fr::Component {
 };
 
 // PREFER: Split by system responsibility
-struct Position : fr::Component { float x, y, z; };
-struct Health   : fr::Component { float current, max; };
-struct TeamTag   : fr::Component { int teamId; };
-struct NameTag   : fr::Component { char name[64]; };
+struct Position { float x, y, z; };
+struct Health { float current, max; };
+struct TeamTag { int teamId; };
+struct NameTag { char name[64]; };
 ```
 
 Smaller components = less data loaded per system = better cache efficiency.
@@ -190,12 +194,12 @@ Use `EntityHandle` to reference other entities (survives recycle via generation)
 
 ```cpp
 // WRONG: Pointer becomes invalid after migration
-struct Targeting : fr::Component {
+struct Targeting {
     fr::Entity* target; // DANGER: pointer may dangle
 };
 
 // RIGHT: EntityHandle is generation-checked
-struct Targeting : fr::Component {
+struct Targeting {
     fr::EntityHandle target = fr::NullHandle;
 };
 ```
@@ -205,7 +209,7 @@ struct Targeting : fr::Component {
 Components with trivial copy/move constructors let the engine `memcpy` entire arrays during migration:
 
 ```cpp
-struct Position : fr::Component {
+struct Position {
     float x, y, z;   // trivially copyable → fast migration
 };
 ```
@@ -213,7 +217,7 @@ struct Position : fr::Component {
 Non-trivial types like `std::string` incur element-wise copy overhead:
 
 ```cpp
-struct StringComponent : fr::Component {
+struct StringComponent {
     std::string value; // element-wise copy during migration
 };
 ```
@@ -221,7 +225,7 @@ struct StringComponent : fr::Component {
 ### 4. Use sensible defaults
 
 ```cpp
-struct Health : fr::Component {
+struct Health {
     float current = 100.f;
     float max     = 100.f;
     float regen   = 0.f;
@@ -236,8 +240,8 @@ Components that are always accessed together should be separate but considered a
 
 ```cpp
 // These are always read together by MovementSystem
-struct Position : fr::Component { float x, y; };
-struct Velocity : fr::Component { float dx, dy; };
+struct Position { float x, y; };
+struct Velocity { float dx, dy; };
 
 // But they COULD be separate if another system only needs Position
 // (e.g. RenderSystem only reads Position)

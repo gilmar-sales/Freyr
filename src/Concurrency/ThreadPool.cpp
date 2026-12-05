@@ -1,7 +1,7 @@
-#include "Freyr/Core/ThreadPool.hpp"
+#include "Freyr/Concurrency/ThreadPool.hpp"
 
-#include "Freyr/Core/Processor.hpp"
-#include "Freyr/Core/Profiling.hpp"
+#include "Freyr/Concurrency/Processor.hpp"
+#include "Freyr/Diagnostics/Profiling.hpp"
 
 namespace FREYR_NAMESPACE
 {

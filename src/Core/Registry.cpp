@@ -192,4 +192,70 @@ namespace FREYR_NAMESPACE
 
         return mSystemManager->UnregisterPipeline(pipelineId);
     }
+
+    bool Registry::IsSystemRegistered(const SystemId systemId) const
+    {
+        return mSystemManager->IsSystemRegistered(systemId);
+    }
+
+    std::optional<int32_t> Registry::FindPipelineId(const std::string_view name) const
+    {
+        return mSystemManager->FindPipelineId(name);
+    }
+
+    bool Registry::HasPipeline(const int32_t pipelineId) const
+    {
+        return mSystemManager->HasPipeline(pipelineId);
+    }
+
+    int32_t Registry::RegisterPipeline(const std::string_view name, const float rate, const std::size_t index)
+    {
+        const float interval = rate > 0.0f ? 1.0f / rate : 0.0f;
+        return mSystemManager->RegisterPipeline(name, interval, index);
+    }
+
+    bool Registry::MovePipeline(const int32_t pipelineId, const std::size_t index)
+    {
+        return mSystemManager->MovePipeline(pipelineId, index);
+    }
+
+    void Registry::SetPipelineEnabled(const int32_t pipelineId, const bool enabled)
+    {
+        mSystemManager->SetPipelineEnabled(pipelineId, enabled);
+    }
+
+    bool Registry::IsPipelineEnabled(const int32_t pipelineId) const
+    {
+        return mSystemManager->IsPipelineEnabled(pipelineId);
+    }
+
+    int32_t Registry::GetPipelineCount() const
+    {
+        return mSystemManager->GetPipelineCount();
+    }
+
+    PipelineView Registry::GetPipeline(const int32_t pipelineId) const
+    {
+        return mSystemManager->GetPipeline(pipelineId);
+    }
+
+    std::optional<int32_t> Registry::FindPipelineContaining(const SystemId systemId) const
+    {
+        return mSystemManager->FindPipelineContaining(systemId);
+    }
+
+    void Registry::SetPipelineName(const int32_t pipelineId, const std::string_view name)
+    {
+        mSystemManager->SetPipelineName(pipelineId, name);
+    }
+
+    void Registry::SetPipelineRate(const int32_t pipelineId, const float rate)
+    {
+        mSystemManager->SetPipelineRate(pipelineId, rate);
+    }
+
+    bool Registry::MoveSystem(const SystemId systemId, const int32_t pipelineId, const std::size_t index)
+    {
+        return mSystemManager->MoveSystem(systemId, pipelineId, index);
+    }
 } // namespace FREYR_NAMESPACE

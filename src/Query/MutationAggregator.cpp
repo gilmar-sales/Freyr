@@ -1,6 +1,6 @@
-#include "Freyr/Core/MutationAggregator.hpp"
+#include "Freyr/Query/MutationAggregator.hpp"
 
-#include "Freyr/Core/Profiling.hpp"
+#include "Freyr/Diagnostics/Profiling.hpp"
 
 #include <algorithm>
 #include <memory>

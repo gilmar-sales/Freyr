@@ -66,7 +66,7 @@ Patterns actually used in the codebase, with where they live. Follow them when e
 
 ## 4. Modern C++ Idioms
 
-- **Concepts as marker-type contracts**: `IsComponent`, `IsSystem`, `IsEvent`, `IsHierarchyLocal`, `HierarchyPropagationPolicy`; all public templates are `requires`-constrained. Components/events are empty-base marker structs (`struct Foo : fr::Component`), systems are the only polymorphic types.
+- **Concepts as marker-type contracts**: `IsComponent`, `IsSystem`, `IsEvent`, `IsHierarchyLocal`, `HierarchyPropagationPolicy`; all public templates are `requires`-constrained. Components are plain aggregates constrained by `IsComponent` (no base class); events inherit from `fr::Event`; systems are the only polymorphic types.
 - **C++26 static reflection** (`Meta/CallableComponents.hpp`): component types are deduced from the lambda's call-operator parameters (`Each([](Entity, Position&, Velocity&){})`). Rules: optional leading `Entity` typed explicitly (not `auto`), then concrete component references; violations are compile-time `std::meta::exception`s.
 - **Process-stable type IDs** keyed by `refl::type_name<T>()` through a global registry (`TypeNameId.cpp`), cached in a function-local static — same ID across host/static libs/plugins sharing one Freyr copy. Separate ID spaces per `TypeIdKind` (Component/Event/System/Resource).
 - Fold expressions over parameter packs for per-type work; `if constexpr` for compile-time branching (`Remove<T>` wrapper to express signature deltas).

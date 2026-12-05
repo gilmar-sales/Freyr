@@ -2,7 +2,7 @@
 
 #include "Freyr/Core/ComponentManager.hpp"
 #include "Freyr/Core/EntityManager.hpp"
-#include "Freyr/Core/ThreadPool.hpp"
+#include "Freyr/Concurrency/ThreadPool.hpp"
 #include "Freyr/Hierarchy/HierarchyComponents.hpp"
 #include "Freyr/Hierarchy/HierarchyManager.hpp"
 

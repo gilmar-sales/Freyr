@@ -4,7 +4,7 @@
 #include "Freyr/Core/ComponentManager.hpp"
 #include "Freyr/Core/FreyrOptions.hpp"
 #include "Freyr/Core/Registry.hpp"
-#include "Freyr/Core/ThreadPool.hpp"
+#include "Freyr/Concurrency/ThreadPool.hpp"
 #include "Freyr/Hierarchy/HierarchyManager.hpp"
 #include "Freyr/Hierarchy/HierarchyPropagation.hpp"
 #include "Freyr/Hierarchy/HierarchyPropagationPolicy.hpp"

@@ -7,8 +7,8 @@
 #include <memory>
 #include <vector>
 
-#include "Freyr/Core/Assertions.hpp"
-#include "Freyr/Core/RwLock.hpp"
+#include "Freyr/Diagnostics/Assertions.hpp"
+#include "Freyr/Concurrency/RwLock.hpp"
 
 namespace FREYR_NAMESPACE
 {

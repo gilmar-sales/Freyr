@@ -43,5 +43,5 @@ namespace FREYR_NAMESPACE
 
 #include <Skirnir/Skirnir.hpp>
 
-#include "Freyr/Core/Assertions.hpp"
+#include "Freyr/Diagnostics/Assertions.hpp"
 #include "Freyr/Core/FreyrOptions.hpp"

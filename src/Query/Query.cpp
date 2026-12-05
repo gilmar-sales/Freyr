@@ -1,4 +1,4 @@
-#include "Freyr/Core/Query.hpp"
+#include "Freyr/Query/Query.hpp"
 
 namespace FREYR_NAMESPACE
 {

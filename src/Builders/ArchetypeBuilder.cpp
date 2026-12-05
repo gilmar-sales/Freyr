@@ -1,6 +1,6 @@
 #include "Freyr/Builders/ArchetypeBuilder.hpp"
 
-#include "Freyr/Core/Profiling.hpp"
+#include "Freyr/Diagnostics/Profiling.hpp"
 #include "Freyr/Core/Registry.hpp"
 
 namespace FREYR_NAMESPACE

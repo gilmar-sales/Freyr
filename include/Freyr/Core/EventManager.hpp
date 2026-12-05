@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Freyr/Base/Event.hpp"
-#include "Freyr/Core/RwLock.hpp"
+#include "Freyr/Concurrency/RwLock.hpp"
 
 namespace FREYR_NAMESPACE
 {

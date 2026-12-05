@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Freyr/Core/Mutation.hpp"
-#include "Freyr/Core/ThreadPool.hpp"
+#include "Freyr/Query/Mutation.hpp"
+#include "Freyr/Concurrency/ThreadPool.hpp"
 
 #include <unordered_map>
 #include <vector>

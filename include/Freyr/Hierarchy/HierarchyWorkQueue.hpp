@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Freyr/Base/Entity.hpp"
-#include "Freyr/Containers/UnboundedMPMCQueue.hpp"
+#include "Freyr/Concurrency/UnboundedMPMCQueue.hpp"
 
 #include <algorithm>
 #include <atomic>

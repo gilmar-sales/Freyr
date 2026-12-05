@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Freyr/Core/Processor.hpp"
+#include "Freyr/Concurrency/Processor.hpp"
 
 namespace FREYR_NAMESPACE
 {

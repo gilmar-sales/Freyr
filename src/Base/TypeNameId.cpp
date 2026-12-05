@@ -1,5 +1,5 @@
 #include "Freyr/Base/TypeNameId.hpp"
-#include "Freyr/Core/Assertions.hpp"
+#include "Freyr/Diagnostics/Assertions.hpp"
 
 #include <deque>
 #include <mutex>

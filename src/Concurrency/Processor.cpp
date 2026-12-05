@@ -1,4 +1,4 @@
-#include "Freyr/Core/Processor.hpp"
+#include "Freyr/Concurrency/Processor.hpp"
 
 #if defined(_WIN32)
     #ifndef WIN32_LEAN_AND_MEAN

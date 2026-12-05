@@ -3,9 +3,9 @@
 #include <Freyr/Core/Pipeline.hpp>
 #include <Freyr/Freyr.hpp>
 
-#include "../Components/PositionComponent.hpp"
-#include "../EmptyApp.hpp"
-#include "../Systems/CounterSystem.hpp"
+#include "../../Components/PositionComponent.hpp"
+#include "../../EmptyApp.hpp"
+#include "../../Systems/CounterSystem.hpp"
 
 #include <vector>
 

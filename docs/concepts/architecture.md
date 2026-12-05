@@ -7,7 +7,7 @@ graph TB
     subgraph Build["Build Phase"]
         FB["skr::ApplicationBuilder"]
         FE["FreyrExtension"]
-        OPT["FreyrOptions<br/>MaxEntities, ThreadCount,<br/>ChunkCapacity"]
+        OPT["FreyrOptions<br/>ThreadCount, ChunkCapacity"]
     end
 
     subgraph Bootstrap["Bootstrap"]
@@ -357,13 +357,14 @@ centralises the `if constexpr` split:
 
 The `EntityManager` uses:
 
-- A **`rigtorp::MPMCQueue<Entity>`** (lock-free multi-producer/multi-consumer queue) for recycled IDs
+- A **`rigtorp::UnboundedMPMCQueue<Entity>`** (lock-free multi-producer/multi-consumer queue that grows by segments) for recycled IDs
+- **`PagedArray`** storage for per-entity generations and alive flags, so the entity count is not capped by a configuration value
 - An **`std::atomic<Entity>`** counter for new entity generation
 
 When `CreateEntity()` is called on `EntityManager`:
 
 1. Try to pop from the free list (MPMC queue) → fast path for recycled IDs
-2. If empty, atomically increment the living count → new sequential ID (`0 .. MaxEntities-1`)
+2. If empty, atomically increment the living count → new sequential ID. Pages for the new ID are allocated on demand.
 
 When `Registry::DestroyEntity()` is called:
 
@@ -375,19 +376,20 @@ When `Registry::DestroyEntity()` is called:
 Entity CreateEntity() {
     if (Entity entity; mAvailableEntities.try_pop(entity))
     {
-        mAlive[entity].store(1, std::memory_order_release);
+        mAlive.Ensure(entity).store(1, std::memory_order_release);
         return entity;                // recycled ID, same generation+1 as when destroyed
     }
-    // living count is a high-water mark; valid IDs stay below MaxEntities
+    // living count is a high-water mark; a page is created the first time an ID is used
     entity = mLivingEntityCount++;
-    mAlive[entity].store(1, std::memory_order_release);
+    mGenerations.Ensure(entity);
+    mAlive.Ensure(entity).store(1, std::memory_order_release);
     return entity;
 }
 
 void DestroyEntity(Entity entity) {
-    mAlive[entity].store(0, std::memory_order_release);
-    mGenerations[entity].fetch_add(1, std::memory_order_acq_rel);  // stale handles fail IsAlive
-    mAvailableEntities.try_push(entity);  // return to pool (after deferred destroy completes)
+    mAlive.Find(entity)->store(0, std::memory_order_release);
+    mGenerations.Ensure(entity).fetch_add(1, std::memory_order_acq_rel);  // stale handles fail IsAlive
+    mAvailableEntities.push(entity);  // return to pool (after deferred destroy completes)
 }
 ```
 

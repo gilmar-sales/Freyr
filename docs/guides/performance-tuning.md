@@ -272,17 +272,17 @@ mRegistry->CreateMutation()->Each([dt](Entity e, FrozenTag& f) {
 
 ## Memory allocation
 
-Freyr pre-allocates all entity index slots at startup (`MaxEntities`). Additional allocations happen when:
+Entity storage grows on demand in pages of 64 Ki entities; the first entity in a new page allocates it. Additional allocations happen when:
 
+- New entity pages are created (the entity count crosses a 64 Ki boundary)
 - New archetypes are created (component set never seen before)
 - New chunks are created (existing chunks are full)
 - Query results are collected (vector allocations)
 
 For predictable performance, ensure:
 
-1. `MaxEntities` covers worst-case entity count
-2. All component combinations you'll use are registered upfront
-3. Avoid queries that collect large result sets every frame (prefer `ForEach` iteration)
+1. All component combinations you'll use are registered upfront
+2. Avoid queries that collect large result sets every frame (prefer `ForEach` iteration)
 
 ## Benchmarks
 

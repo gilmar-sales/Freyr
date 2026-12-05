@@ -123,7 +123,7 @@ namespace FREYR_NAMESPACE
         template <IsHierarchyLocal Local>
         void MarkDirty(Entity entity)
         {
-            if (entity == NullEntity || entity >= mMaxEntities || !mComponentManager)
+            if (entity == NullEntity || !mComponentManager)
                 return;
             if (const auto* node = FindNode(entity); node && node->dirty != 0)
                 return;
@@ -261,7 +261,7 @@ namespace FREYR_NAMESPACE
         template <typename TNodes, typename TFunc>
         void ForEachChildIn(const TNodes& nodes, Entity parent, TFunc& func) const
         {
-            if (parent >= mMaxEntities)
+            if (parent == NullEntity)
                 return;
             const auto* node = nodes.Find(parent);
             if (!node)
@@ -276,7 +276,7 @@ namespace FREYR_NAMESPACE
 
         [[nodiscard]] HierarchyNode* FindNode(Entity entity)
         {
-            if (entity >= mMaxEntities)
+            if (entity == NullEntity)
                 return nullptr;
             return mStorageMode == HierarchyStorageMode::Dense ? mDenseNodes.Find(entity)
                                                                : mSparseNodes.Find(entity);
@@ -284,7 +284,7 @@ namespace FREYR_NAMESPACE
 
         [[nodiscard]] const HierarchyNode* FindNode(Entity entity) const
         {
-            if (entity >= mMaxEntities)
+            if (entity == NullEntity)
                 return nullptr;
             return mStorageMode == HierarchyStorageMode::Dense ? mDenseNodes.Find(entity)
                                                                : mSparseNodes.Find(entity);
@@ -327,7 +327,6 @@ namespace FREYR_NAMESPACE
 
         skr::Arc<ComponentManager> mComponentManager;
         skr::Arc<EntityManager>    mEntityManager;
-        std::uint64_t              mMaxEntities;
         HierarchyStorageMode       mStorageMode;
 
         DenseHierarchyNodes  mDenseNodes;

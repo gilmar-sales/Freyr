@@ -126,7 +126,7 @@ namespace
                       .WithExtension<fr::FreyrExtension>([storage](fr::FreyrExtension& freyr) {
                           freyr.WithHierarchyPropagation<CountingPositionPolicy>().WithOptions(
                               [storage](fr::FreyrOptionsBuilder& options) {
-                                  options.WithMaxEntities(4096).WithThreadCount(4).WithHierarchyStorage(
+                                  options.WithThreadCount(4).WithHierarchyStorage(
                                       storage);
                               });
                       })
@@ -187,7 +187,7 @@ namespace
                        .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
                            freyr.WithHierarchyPropagation<fr::Mat4TransformPolicy>().WithOptions(
                                [](fr::FreyrOptionsBuilder& options) {
-                                   options.WithMaxEntities(4096).WithThreadCount(4);
+                                   options.WithThreadCount(4);
                                });
                        })
                        .Build<EmptyApp>();
@@ -239,7 +239,7 @@ TEST_F(HierarchyPropagationSpec, Affine2DPropagationShouldComposeTranslation)
                .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
                    freyr.WithHierarchyPropagation<fr::Affine2DTransformPolicy>().WithOptions(
                        [](fr::FreyrOptionsBuilder& options) {
-                           options.WithMaxEntities(4096).WithThreadCount(2);
+                           options.WithThreadCount(2);
                        });
                })
                .Build<EmptyApp>();
@@ -269,7 +269,7 @@ TEST_F(HierarchyPropagationSpec, CustomPolicyShouldBeInvoked)
                .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
                    freyr.WithHierarchyPropagation<ScalePolicy>().WithOptions(
                        [](fr::FreyrOptionsBuilder& options) {
-                           options.WithMaxEntities(4096).WithThreadCount(2);
+                           options.WithThreadCount(2);
                        });
                })
                .Build<EmptyApp>();
@@ -355,7 +355,7 @@ TEST_F(HierarchyPropagationSpec, WorkSharingDoesNotHangOnWideLeaves)
                .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
                    freyr.WithHierarchyPropagation<fr::Mat4TransformPolicy>().WithOptions(
                        [](fr::FreyrOptionsBuilder& options) {
-                           options.WithMaxEntities(16'384).WithThreadCount(4);
+                           options.WithThreadCount(4);
                        });
                })
                .Build<EmptyApp>();
@@ -387,7 +387,7 @@ TEST_F(HierarchyPropagationSpec, WorkSharingMatchesLevelSyncWorlds)
                        .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
                            freyr.WithHierarchyPropagation<fr::Mat4TransformPolicy>().WithOptions(
                                [](fr::FreyrOptionsBuilder& options) {
-                                   options.WithMaxEntities(8192).WithThreadCount(4);
+                                   options.WithThreadCount(4);
                                });
                        })
                        .Build<EmptyApp>();
@@ -499,7 +499,7 @@ TEST_F(HierarchyPropagationSpec, PositionHierarchyLocalDirtyRecalculatesChildren
                .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
                    freyr.WithHierarchyPropagation<PositionPolicy>().WithOptions(
                        [](fr::FreyrOptionsBuilder& options) {
-                           options.WithMaxEntities(4096).WithThreadCount(2);
+                           options.WithThreadCount(2);
                        });
                })
                .Build<EmptyApp>();

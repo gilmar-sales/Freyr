@@ -21,7 +21,7 @@ namespace
                            {
                                freyr.WithComponent<PrefabHealth>().WithOptions(
                                    [](fr::FreyrOptionsBuilder& options)
-                                   { options.WithMaxEntities(256).WithThreadCount(2); });
+                                   { options.WithThreadCount(2); });
                            })
                        .Build<EmptyApp>();
             mRegistry = mApp->GetRootServiceProvider()->GetService<fr::Registry>();

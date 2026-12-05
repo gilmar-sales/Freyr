@@ -22,21 +22,8 @@ TEST_F(FreyrOptionsBuilderSpec, BuildShouldReturnDefaultOptions)
 
     // Assert
     ASSERT_NE(options, nullptr);
-    ASSERT_EQ(options->MaxEntities, defaultOptions.MaxEntities);
     ASSERT_EQ(options->ArchetypeChunkCapacity, defaultOptions.ArchetypeChunkCapacity);
     ASSERT_EQ(options->ThreadCount, defaultOptions.ThreadCount);
-}
-
-TEST_F(FreyrOptionsBuilderSpec, WithMaxEntitiesShouldSetMaxEntities)
-{
-    // Arrange
-    constexpr std::uint64_t expectedMaxEntities = 1000;
-
-    // Act
-    const auto options = mFreyrOptionsBuilder->WithMaxEntities(expectedMaxEntities).Build();
-
-    // Assert
-    ASSERT_EQ(options->MaxEntities, expectedMaxEntities);
 }
 
 TEST_F(FreyrOptionsBuilderSpec, WithArchetypeChunkCapacityShouldSetArchetypeChunkCapacity)
@@ -75,19 +62,15 @@ TEST_F(FreyrOptionsBuilderSpec, WithThreadCountZeroKeepsDefaultThreadCount)
 TEST_F(FreyrOptionsBuilderSpec, MultipleSettersShouldChainCorrectly)
 {
     // Assert
-    constexpr std::uint64_t maxEntities   = 5000;
     constexpr std::uint64_t chunkCapacity = 256;
     constexpr std::uint64_t threadCount   = 2;
 
     // Act
-    const auto options =
-        mFreyrOptionsBuilder->WithMaxEntities(maxEntities)
-            .WithArchetypeChunkCapacity(chunkCapacity)
-            .WithThreadCount(threadCount)
-            .Build();
+    const auto options = mFreyrOptionsBuilder->WithArchetypeChunkCapacity(chunkCapacity)
+                             .WithThreadCount(threadCount)
+                             .Build();
 
     // Assert
-    ASSERT_EQ(options->MaxEntities, maxEntities);
     ASSERT_EQ(options->ArchetypeChunkCapacity, chunkCapacity);
     ASSERT_EQ(options->ThreadCount, threadCount);
 }

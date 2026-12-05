@@ -18,7 +18,7 @@ as in EnTT's `relationship`): attach, detach and reparent are O(1), keep inserti
 allocate. `Children(parent)` returns a forward range (`begin`/`end`/`empty`/`front`, `size()` is
 O(children)). Node storage is selected with `FreyrOptionsBuilder::WithHierarchyStorage`: `Sparse`
 (paged sparse set, memory proportional to hierarchy size, the default) or `Dense` (indexed by
-entity, fastest traversal, memory sized by `MaxEntities`).
+entity through on-demand pages, fastest traversal, memory proportional to the highest entity ID in use).
 
 Bootstrap:
 

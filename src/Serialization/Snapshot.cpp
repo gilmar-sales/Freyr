@@ -6,6 +6,7 @@
 #include "Freyr/Hierarchy/HierarchyComponents.hpp"
 #include "Freyr/Hierarchy/HierarchyManager.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <sstream>
 #include <vector>
@@ -88,7 +89,7 @@ namespace FREYR_NAMESPACE
 
         WritePod(out, kSnapshotMagic);
         WritePod(out, kSnapshotVersion);
-        WritePod(out, static_cast<std::uint64_t>(entities.MaxEntities()));
+        WritePod(out, static_cast<std::uint64_t>(entities.LivingEntities()));
         WritePod(out, static_cast<std::uint32_t>(aliveEntities.size()));
 
         for (const Entity entity : aliveEntities)
@@ -199,9 +200,7 @@ namespace FREYR_NAMESPACE
         if (ReadPod<std::uint32_t>(in) != kSnapshotVersion)
             throw SnapshotError("Unsupported snapshot version");
 
-        const auto maxEntities = ReadPod<std::uint64_t>(in);
-        if (maxEntities > entities.MaxEntities())
-            throw SnapshotError("Snapshot MaxEntities exceeds registry capacity");
+        const auto idBound = ReadPod<std::uint64_t>(in);
 
         const auto aliveCount = ReadPod<std::uint32_t>(in);
         std::vector<Entity> oldEntities(aliveCount);
@@ -210,15 +209,16 @@ namespace FREYR_NAMESPACE
         {
             oldEntities[i]    = ReadPod<Entity>(in);
             oldGenerations[i] = ReadPod<Generation>(in);
+            if (oldEntities[i] >= idBound)
+                throw SnapshotError("Snapshot entity index out of range");
         }
 
-        std::vector<Entity> oldToNew(static_cast<std::size_t>(entities.MaxEntities()), NullEntity);
+        const std::size_t remapSize =
+            aliveCount == 0 ? 0 : static_cast<std::size_t>(*std::ranges::max_element(oldEntities)) + 1;
+        std::vector<Entity> oldToNew(remapSize, NullEntity);
         for (std::uint32_t i = 0; i < aliveCount; ++i)
         {
-            const Entity neu = entities.CreateEntity();
-            if (oldEntities[i] >= oldToNew.size())
-                throw SnapshotError("Snapshot entity index out of range");
-            oldToNew[oldEntities[i]] = neu;
+            oldToNew[oldEntities[i]] = entities.CreateEntity();
             (void) oldGenerations[i];
         }
 

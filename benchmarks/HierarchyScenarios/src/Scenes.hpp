@@ -196,40 +196,38 @@ namespace scenes
         skr::Arc<fr::Registry> registry;
     };
 
-    inline void WithSceneComponents(fr::FreyrExtension& freyr, std::size_t maxEntities,
+    inline void WithSceneComponents(fr::FreyrExtension& freyr,
                                     fr::HierarchyStorageMode storage = fr::HierarchyStorageMode::Dense)
     {
         freyr.WithComponent<Renderable>()
             .WithComponent<PointLight>()
             .WithComponent<Animator>()
             .WithComponent<RigidBody>()
-            .WithOptions([maxEntities, storage](fr::FreyrOptionsBuilder& options) {
-                options.WithMaxEntities(maxEntities)
-                    .WithArchetypeChunkCapacity(512)
+            .WithOptions([storage](fr::FreyrOptionsBuilder& options) {
+                options.WithArchetypeChunkCapacity(512)
                     .WithThreadCount(4)
                     .WithHierarchyStorage(storage);
             });
     }
 
-    inline skr::Arc<BenchApp> CreateFriggaApp(std::size_t maxEntities)
+    inline skr::Arc<BenchApp> CreateFriggaApp()
     {
         return skr::ApplicationBuilder()
-            .WithExtension<fr::FreyrExtension>([maxEntities](fr::FreyrExtension& freyr) {
+            .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
                 freyr.WithComponent<frigga::TransformComponent>()
                     .WithComponent<frigga::HierarchyComponent>()
                     .WithComponent<frigga::NameComponent>();
-                WithSceneComponents(freyr, maxEntities);
+                WithSceneComponents(freyr);
             })
             .Build<BenchApp>();
     }
 
-    inline skr::Arc<BenchApp> CreateFreyrApp(
-        std::size_t maxEntities, fr::HierarchyStorageMode storage = fr::HierarchyStorageMode::Dense)
+    inline skr::Arc<BenchApp> CreateFreyrApp(fr::HierarchyStorageMode storage = fr::HierarchyStorageMode::Dense)
     {
         return skr::ApplicationBuilder()
-            .WithExtension<fr::FreyrExtension>([maxEntities, storage](fr::FreyrExtension& freyr) {
+            .WithExtension<fr::FreyrExtension>([storage](fr::FreyrExtension& freyr) {
                 freyr.WithHierarchyPropagation<fr::Transform3DPolicy>();
-                WithSceneComponents(freyr, maxEntities, storage);
+                WithSceneComponents(freyr, storage);
             })
             .Build<BenchApp>();
     }

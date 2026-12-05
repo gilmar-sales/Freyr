@@ -56,14 +56,13 @@ class BenchApp : public skr::IApplication
     skr::Arc<fr::Registry> registry;
 };
 
-static auto CreateRegistry(std::size_t maxEntities = 2'000'000, std::size_t chunkCapacity = 512)
+static auto CreateRegistry(std::size_t chunkCapacity = 512)
 {
     return skr::ApplicationBuilder()
-        .WithExtension<fr::FreyrExtension>([maxEntities, chunkCapacity](fr::FreyrExtension& freyr) {
+        .WithExtension<fr::FreyrExtension>([chunkCapacity](fr::FreyrExtension& freyr) {
             freyr
-                .WithOptions([maxEntities, chunkCapacity](fr::FreyrOptionsBuilder& builder) {
-                    builder.WithMaxEntities(maxEntities)
-                        .WithArchetypeChunkCapacity(chunkCapacity)
+                .WithOptions([chunkCapacity](fr::FreyrOptionsBuilder& builder) {
+                    builder.WithArchetypeChunkCapacity(chunkCapacity)
                         .WithAllPhysicalCores();
                 })
                 .WithComponent<Position>()
@@ -112,7 +111,7 @@ static void BM_EntityCreateDestroy(benchmark::State& state)
 {
     const auto entityCount = static_cast<std::size_t>(state.range(0));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     for (auto _ : state)
@@ -145,7 +144,7 @@ static void BM_EntityCreateWithComponents(benchmark::State& state)
     {
         state.PauseTiming();
         {
-            auto  app      = CreateRegistry(entityCount + 1024);
+            auto  app      = CreateRegistry();
             auto& registry = *app->registry;
             state.ResumeTiming();
 
@@ -168,7 +167,7 @@ static void BM_AddRemoveComponent_SingleArchetype(benchmark::State& state)
     const auto entityCount = static_cast<std::size_t>(state.range(0));
     const auto iterations  = static_cast<std::size_t>(state.range(1));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     std::vector<fr::Entity> entities;
@@ -200,7 +199,7 @@ static void BM_AddRemoveComponent_MultiArchetype(benchmark::State& state)
     const auto entityCount = static_cast<std::size_t>(state.range(0));
     const auto iterations  = static_cast<std::size_t>(state.range(1));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     std::vector<fr::Entity> entities;
@@ -233,7 +232,7 @@ static void BM_Mutation_Each_Sync(benchmark::State& state)
 {
     const auto entityCount = static_cast<std::size_t>(state.range(0));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -259,7 +258,7 @@ static void BM_Query_Count(benchmark::State& state)
 {
     const auto entityCount = static_cast<std::size_t>(state.range(0));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -282,7 +281,7 @@ static void BM_Query_FindUnique(benchmark::State& state)
 {
     const auto entityCount = static_cast<std::size_t>(state.range(0));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     fr::Entity uniqueEntity = 0;
@@ -307,7 +306,7 @@ static void BM_Query_EntitiesWith(benchmark::State& state)
 {
     const auto entityCount = static_cast<std::size_t>(state.range(0));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -331,7 +330,7 @@ static void BM_Query_Transform(benchmark::State& state)
 {
     const auto entityCount = static_cast<std::size_t>(state.range(0));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -355,7 +354,7 @@ static void BM_Query_Map(benchmark::State& state)
 {
     const auto entityCount = static_cast<std::size_t>(state.range(0));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -379,7 +378,7 @@ static void BM_Query_Reduce(benchmark::State& state)
 {
     const auto entityCount = static_cast<std::size_t>(state.range(0));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -404,7 +403,7 @@ static void BM_Query_FilterExclude(benchmark::State& state)
 {
     const auto entityCount = static_cast<std::size_t>(state.range(0));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     for (std::size_t i = 0; i < entityCount; ++i)
@@ -433,7 +432,7 @@ static void BM_Mutation_EachAsync(benchmark::State& state)
     const auto entityCount   = static_cast<std::size_t>(state.range(0));
     const auto mutationCount = static_cast<std::size_t>(state.range(1));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -464,7 +463,7 @@ static void BM_Mutation_EachAsync_MultiArchetype(benchmark::State& state)
     const auto entityCount   = static_cast<std::size_t>(state.range(0));
     const auto mutationCount = static_cast<std::size_t>(state.range(1));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -501,7 +500,7 @@ static void BM_Mutation_EachAsync_WithEntity(benchmark::State& state)
     const auto entityCount   = static_cast<std::size_t>(state.range(0));
     const auto mutationCount = static_cast<std::size_t>(state.range(1));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -533,7 +532,7 @@ static void BM_Mutation_EachAsync_MultiComponent(benchmark::State& state)
     const auto entityCount   = static_cast<std::size_t>(state.range(0));
     const auto mutationCount = static_cast<std::size_t>(state.range(1));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -566,7 +565,7 @@ static void BM_Mutation_EachAsync_FilteredByComponent(benchmark::State& state)
     const auto entityCount   = static_cast<std::size_t>(state.range(0));
     const auto mutationCount = static_cast<std::size_t>(state.range(1));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     for (std::size_t i = 0; i < entityCount; ++i)
@@ -599,7 +598,7 @@ static void BM_Mutation_Each_Sync_Exclude(benchmark::State& state)
 {
     const auto entityCount = static_cast<std::size_t>(state.range(0));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -625,7 +624,7 @@ static void BM_Mutation_Each_ReuseQuery(benchmark::State& state)
 {
     const auto entityCount = static_cast<std::size_t>(state.range(0));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -653,7 +652,7 @@ static void BM_ArchetypeMigration_AddComponent(benchmark::State& state)
     const auto entityCount = static_cast<std::size_t>(state.range(0));
     const auto iterations  = static_cast<std::size_t>(state.range(1));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     std::vector<fr::Entity> entities;
@@ -687,7 +686,7 @@ static void BM_ArchetypeMigration_TagToggle(benchmark::State& state)
     const auto entityCount = static_cast<std::size_t>(state.range(0));
     const auto iterations  = static_cast<std::size_t>(state.range(1));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     std::vector<fr::Entity> entities;
@@ -787,7 +786,7 @@ static void BM_Mutation_WithLabel_Profiling(benchmark::State& state)
 {
     const auto entityCount = static_cast<std::size_t>(state.range(0));
 
-    auto  app      = CreateRegistry(entityCount + 1024);
+    auto  app      = CreateRegistry();
     auto& registry = *app->registry;
 
     registry.CreateArchetypeBuilder()
@@ -815,7 +814,7 @@ static void BM_ArchetypeBuilder_BatchCreate(benchmark::State& state)
     {
         state.PauseTiming();
         {
-            auto  app      = CreateRegistry(entityCount + 1024);
+            auto  app      = CreateRegistry();
             auto& registry = *app->registry;
             state.ResumeTiming();
 
@@ -842,7 +841,7 @@ static void BM_ArchetypeBuilder_MultiArchetype(benchmark::State& state)
     {
         state.PauseTiming();
         {
-            auto  app      = CreateRegistry(entityCount + 1024);
+            auto  app      = CreateRegistry();
             auto& registry = *app->registry;
             state.ResumeTiming();
 

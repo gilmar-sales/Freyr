@@ -31,7 +31,7 @@ Save flushes hierarchy + pending tasks first. Load clears live entities, rebuild
 `EntityHandle` fields in parallel per chunk, then rebuilds hierarchy side-tables from `ChildOf`.
 
 `Load` throws `SnapshotError` when the magic/version mismatch, a component is not registered,
-`sizeof`/`alignof` disagree with the writer, the snapshot needs more than `MaxEntities` capacity,
+`sizeof`/`alignof` disagree with the writer, a saved entity id is outside the recorded id range,
 or the stream ends early. Saved entity generations are informational only — loaded entities get
 fresh IDs and generations from the target registry.
 

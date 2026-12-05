@@ -63,8 +63,7 @@ namespace
                                    .WithOptions(
                                        [](fr::FreyrOptionsBuilder& options)
                                        {
-                                           options.WithMaxEntities(4096)
-                                               .WithThreadCount(4)
+                                           options.WithThreadCount(4)
                                                .WithArchetypeChunkCapacity(64);
                                        });
                            })
@@ -143,7 +142,7 @@ TEST_F(SnapshotSpec, LoadShouldFailWhenComponentTypeMissing)
                 {
                     freyr.WithComponent<SnapshotVelocity>().WithOptions(
                         [](fr::FreyrOptionsBuilder& options)
-                        { options.WithMaxEntities(4096).WithThreadCount(2); });
+                        { options.WithThreadCount(2); });
                 })
             .Build<EmptyApp>();
     auto otherRegistry = otherApp->GetRootServiceProvider()->GetService<fr::Registry>();
@@ -221,7 +220,7 @@ TEST_F(SnapshotSpec, SaveShouldRejectNonTriviallyCopyableComponents)
                        {
                            freyr.WithComponent<SnapshotNonPod>().WithOptions(
                                [](fr::FreyrOptionsBuilder& options)
-                               { options.WithMaxEntities(128).WithThreadCount(2); });
+                               { options.WithThreadCount(2); });
                        })
                    .Build<EmptyApp>();
     auto registry = app->GetRootServiceProvider()->GetService<fr::Registry>();

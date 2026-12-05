@@ -107,60 +107,56 @@ TEST_F(EntityManagerSpec, EntityManagerShouldBeThreadSafeWhenDestroying)
 
 TEST_F(EntityManagerSpec, EntityManagerShouldRecycleAllDestroyedEntities)
 {
-    auto app = skr::ApplicationBuilder()
-                   .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
-                       freyr.WithOptions([](fr::FreyrOptionsBuilder& builder) {
-                           builder.WithMaxEntities(32).WithArchetypeChunkCapacity(16);
-                       });
-                   })
-                   .Build<EmptyApp>();
-
-    auto entityManager = app->GetRootServiceProvider()->GetService<fr::EntityManager>();
+    constexpr std::uint32_t kCount = 32;
 
     std::vector<fr::Entity> entities;
-    entities.reserve(32);
-    for (std::uint32_t i = 0; i < 32; ++i)
-        entities.push_back(entityManager->CreateEntity());
+    entities.reserve(kCount);
+    for (std::uint32_t i = 0; i < kCount; ++i)
+        entities.push_back(mEntityManager->CreateEntity());
 
     for (auto entity : entities)
-        entityManager->DestroyEntity(entity);
+        mEntityManager->DestroyEntity(entity);
 
     std::vector<fr::Entity> recycled;
-    recycled.reserve(32);
-    for (std::uint32_t i = 0; i < 32; ++i)
-        recycled.push_back(entityManager->CreateEntity());
+    recycled.reserve(kCount);
+    for (std::uint32_t i = 0; i < kCount; ++i)
+        recycled.push_back(mEntityManager->CreateEntity());
 
     std::sort(entities.begin(), entities.end());
     std::sort(recycled.begin(), recycled.end());
     ASSERT_EQ(entities, recycled);
 }
 
-TEST_F(EntityManagerSpec, EntityManagerShouldAllocateIdsStrictlyBelowMaxEntities)
+TEST_F(EntityManagerSpec, EntityManagerShouldGrowPastInitialPagesAndRecycleIds)
 {
-    constexpr std::uint32_t kMaxEntities = 16;
-
-    auto app = skr::ApplicationBuilder()
-                   .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
-                       freyr.WithOptions([](fr::FreyrOptionsBuilder& builder) {
-                           builder.WithMaxEntities(kMaxEntities).WithArchetypeChunkCapacity(8);
-                       });
-                   })
-                   .Build<EmptyApp>();
-
-    auto entityManager = app->GetRootServiceProvider()->GetService<fr::EntityManager>();
+    constexpr std::uint32_t kCount = 2 * 65'536 + 100;
 
     std::vector<fr::Entity> entities;
-    entities.reserve(kMaxEntities);
-    for (std::uint32_t i = 0; i < kMaxEntities; ++i)
-        entities.push_back(entityManager->CreateEntity());
+    entities.reserve(kCount);
+    for (std::uint32_t i = 0; i < kCount; ++i)
+        entities.push_back(mEntityManager->CreateEntity());
 
-    ASSERT_EQ(entities.size(), kMaxEntities);
-    for (auto entity : entities)
-        ASSERT_LT(entity, kMaxEntities);
+    ASSERT_EQ(mEntityManager->LivingEntities(), kCount);
+    ASSERT_TRUE(mEntityManager->IsAlive(entities.front()));
+    ASSERT_TRUE(mEntityManager->IsAlive(entities.back()));
 
     std::sort(entities.begin(), entities.end());
-    entities.erase(std::unique(entities.begin(), entities.end()), entities.end());
-    ASSERT_EQ(entities.size(), kMaxEntities);
+    ASSERT_EQ(std::adjacent_find(entities.begin(), entities.end()), entities.end());
+    ASSERT_EQ(entities.back(), kCount - 1);
+
+    for (auto entity : entities)
+        mEntityManager->DestroyEntity(entity);
+    for (auto entity : entities)
+        ASSERT_FALSE(mEntityManager->IsAlive(entity));
+
+    std::vector<fr::Entity> recycled;
+    recycled.reserve(kCount);
+    for (std::uint32_t i = 0; i < kCount; ++i)
+        recycled.push_back(mEntityManager->CreateEntity());
+
+    std::sort(recycled.begin(), recycled.end());
+    ASSERT_EQ(recycled, entities);
+    ASSERT_EQ(mEntityManager->LivingEntities(), kCount);
 }
 
 TEST_F(EntityManagerSpec, IsAliveHandleShouldFailAfterRecycle)

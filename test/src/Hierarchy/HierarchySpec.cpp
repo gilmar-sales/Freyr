@@ -24,7 +24,7 @@ namespace
                            freyr.WithHierarchy()
                                .WithComponent<Marker>()
                                .WithOptions([mode](fr::FreyrOptionsBuilder& options) {
-                                   options.WithMaxEntities(4096).WithThreadCount(4).WithHierarchyStorage(
+                                   options.WithThreadCount(4).WithHierarchyStorage(
                                        mode);
                                });
                        })
@@ -645,4 +645,28 @@ TEST_P(HierarchySpec, MoveSiblingToIndexLastShouldMoveToEnd)
     EXPECT_EQ(children[0], b);
     EXPECT_EQ(children[1], c);
     EXPECT_EQ(children[2], a);
+}
+
+TEST_P(HierarchySpec, CascadeDestroyShouldReachDescendantsPastTheFirstEntityPage)
+{
+    constexpr std::uint32_t kFillerCount = 65'600;
+
+    for (std::uint32_t i = 0; i < kFillerCount; ++i)
+        mRegistry->CreateEntity();
+
+    const auto root  = mRegistry->CreateEntity(fr::ParentDepth {});
+    const auto child = mRegistry->CreateEntity();
+    const auto leaf  = mRegistry->CreateEntity();
+    ASSERT_GE(root, kFillerCount);
+    ASSERT_TRUE(mRegistry->SetParent(child, root));
+    ASSERT_TRUE(mRegistry->SetParent(leaf, child));
+    mRegistry->ExecuteTasks();
+
+    mRegistry->DestroyEntity(root);
+    mRegistry->ExecuteTasks();
+
+    EXPECT_FALSE(mRegistry->IsAlive(root));
+    EXPECT_FALSE(mRegistry->IsAlive(child));
+    EXPECT_FALSE(mRegistry->IsAlive(leaf));
+    EXPECT_TRUE(mRegistry->Children(root).empty());
 }

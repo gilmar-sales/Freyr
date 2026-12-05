@@ -165,7 +165,7 @@ for (auto i = 0; i < 10; i++)
 mRegistry->EndProfiling();
 ```
 
-The example configures `WithMaxEntities(4 * 1024 * 1024)` with `WithAllPhysicalCores()`.
+The example configures `WithAllPhysicalCores()`.
 
 Build and run:
 

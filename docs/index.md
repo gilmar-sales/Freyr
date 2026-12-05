@@ -115,7 +115,7 @@ int main() {
         .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
             freyr
                 .WithOptions([](fr::FreyrOptionsBuilder& opts) {
-                    opts.WithMaxEntities(1'000'000).WithThreadCount(8);
+                    opts.WithThreadCount(8);
                 })
                 .WithComponent<Position>()
                 .WithComponent<Velocity>()

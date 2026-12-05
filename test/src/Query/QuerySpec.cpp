@@ -363,7 +363,7 @@ struct QueryChunkCapacitySpec : public ::testing::Test
                        freyr.WithComponent<PositionComponent>()
                            .WithComponent<VelocityComponent>()
                            .WithOptions([](fr::FreyrOptionsBuilder& builder) {
-                               builder.WithArchetypeChunkCapacity(4).WithMaxEntities(64);
+                               builder.WithArchetypeChunkCapacity(4);
                            });
                    })
                    .Build<QueryApp>();

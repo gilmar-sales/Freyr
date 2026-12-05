@@ -117,28 +117,20 @@ namespace FREYR_NAMESPACE
 
         void swap(const T a, const T b)
         {
-            if (!contains(a))
-                return;
-
-            if (contains(b))
-                return;
-
             const size_t valueA = getValue(a);
             const size_t valueB = getValue(b);
-
-            const size_t bucketIdxA = valueA >> BUCKET_SHIFT;
-            const size_t localIdxA  = valueA & BUCKET_MASK;
-            const size_t bucketIdxB = valueB >> BUCKET_SHIFT;
-            const size_t localIdxB  = valueB & BUCKET_MASK;
 
             ensureBucket(valueB);
 
             auto write = mSync.write();
 
-            const Index denseIdx                  = mSparseBuckets[bucketIdxA][localIdxA];
-            mSparseBuckets[bucketIdxB][localIdxB] = denseIdx;
-            mDense[denseIdx]                      = b;
-            mSparseBuckets[bucketIdxA][localIdxA] = npos;
+            const Index denseIdx = findUnlocked(valueA);
+            if (denseIdx == npos || findUnlocked(valueB) != npos)
+                return;
+
+            mSparseBuckets[valueB >> BUCKET_SHIFT][valueB & BUCKET_MASK] = denseIdx;
+            mDense[denseIdx]                                             = b;
+            mSparseBuckets[valueA >> BUCKET_SHIFT][valueA & BUCKET_MASK] = npos;
         }
 
         template <typename TElement>
@@ -153,19 +145,9 @@ namespace FREYR_NAMESPACE
 
         [[nodiscard]] Index find(const size_t n) const
         {
-            const size_t bucketIdx = n >> BUCKET_SHIFT;
-            const size_t localIdx  = n & BUCKET_MASK;
-
             auto read = mSync.read();
 
-            if (bucketIdx >= mSparseBuckets.size())
-                return npos;
-
-            const auto& bucket = mSparseBuckets[bucketIdx];
-            if (!bucket)
-                return npos;
-
-            return bucket[localIdx];
+            return findUnlocked(n);
         }
 
         [[nodiscard]] Index index(const size_t n) const
@@ -297,7 +279,22 @@ namespace FREYR_NAMESPACE
         static inline size_t getValue(auto* element) { return *element; }
 
       private:
-        mutable Sync                           mSync;
+        [[nodiscard]] Index findUnlocked(const size_t n) const
+        {
+            const size_t bucketIdx = n >> BUCKET_SHIFT;
+            const size_t localIdx  = n & BUCKET_MASK;
+
+            if (bucketIdx >= mSparseBuckets.size())
+                return npos;
+
+            const auto& bucket = mSparseBuckets[bucketIdx];
+            if (!bucket)
+                return npos;
+
+            return bucket[localIdx];
+        }
+
+        mutable Sync                          mSync;
         std::vector<T>                         mDense;
         std::vector<std::unique_ptr<Index[]>>  mSparseBuckets;
     };

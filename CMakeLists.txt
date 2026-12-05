@@ -3,7 +3,9 @@ cmake_minimum_required(VERSION 3.29)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(FREYR_ASSERTIONS
-"Enables freyr assertions for debugging purposes (Always off on Release builds)" OFF)
+       "Enables freyr assertions for debugging purposes
+       (Always off on Release builds)"
+       OFF)
 option(FREYR_COVERAGE "Enable gcov coverage instrumentation (GCC/Clang)" OFF)
 
 if (${CMAKE_CURRENT_SOURCE_DIR} STREQUAL ${CMAKE_SOURCE_DIR})
@@ -15,8 +17,17 @@ if (${CMAKE_CURRENT_SOURCE_DIR} STREQUAL ${CMAKE_SOURCE_DIR})
   find_program(FREYR_CCACHE_PROGRAM ccache)
   if (FREYR_CCACHE_PROGRAM)
     message(STATUS "Using ccache: ${FREYR_CCACHE_PROGRAM}")
-    set(CMAKE_C_COMPILER_LAUNCHER "${FREYR_CCACHE_PROGRAM}")
-    set(CMAKE_CXX_COMPILER_LAUNCHER "${FREYR_CCACHE_PROGRAM}")
+    get_filename_component(_heimdall_c_compiler_name "${CMAKE_C_COMPILER}" NAME)
+    get_filename_component(_heimdall_cxx_compiler_name "${CMAKE_CXX_COMPILER}"
+                           NAME)
+    if (NOT CMAKE_C_COMPILER_LAUNCHER AND NOT _heimdall_c_compiler_name
+        MATCHES "^ccache")
+      set(CMAKE_C_COMPILER_LAUNCHER "${FREYR_CCACHE_PROGRAM}")
+    endif ()
+    if (NOT CMAKE_CXX_COMPILER_LAUNCHER AND NOT _heimdall_cxx_compiler_name
+        MATCHES "^ccache")
+      set(CMAKE_CXX_COMPILER_LAUNCHER "${FREYR_CCACHE_PROGRAM}")
+    endif ()
   else ()
     message(STATUS "ccache not found; compiling without cache")
   endif ()
@@ -29,7 +40,8 @@ endif ()
 
 
 if (FREYR_COVERAGE AND FREYR_PROFILING)
-  message(WARNING "FREYR_COVERAGE=ON with FREYR_PROFILING=ON inflates untested branches; prefer -DFREYR_PROFILING=OFF")
+  message(WARNING "FREYR_COVERAGE=ON with FREYR_PROFILING=ON
+  inflates untested branches; prefer -DFREYR_PROFILING=OFF")
 endif ()
 
 include(FetchContent)

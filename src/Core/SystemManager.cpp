@@ -5,6 +5,7 @@
 #include <Freyr/Core/Registry.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <ranges>
 
 namespace FREYR_NAMESPACE
@@ -92,7 +93,7 @@ namespace FREYR_NAMESPACE
 
     void SystemManager::Accumulate(float dt)
     {
-        mReadyPipelineIds.clear();
+        mReadyPipelines.clear();
 
         if (mPipelinesDirty)
         {
@@ -105,29 +106,58 @@ namespace FREYR_NAMESPACE
         {
             if (!pipeline.Enabled)
             {
-                pipeline.Accumulator = 0.0f;
+                pipeline.Accumulator = 0.0;
                 continue;
             }
 
             if (pipeline.Rate <= 0.0f)
             {
-                mReadyPipelineIds.push_back(pipeline.Id);
+                mReadyPipelines.push_back({ pipeline.Id, 1 });
                 continue;
             }
 
-            pipeline.Accumulator += dt;
+            const auto rate = static_cast<double>(pipeline.Rate);
+            pipeline.Accumulator += static_cast<double>(dt);
 
-            if (pipeline.Accumulator >= pipeline.Rate)
+            // Every whole interval owed by the clock runs this frame, so the simulation
+            // keeps its rate when the frame time is longer than one tick.
+            // The rate is stored as float (about 1e-9 s of error per tick). The 1 us epsilon
+            // keeps a tick from slipping to the next frame when the sum lands just below a whole
+            // interval; it is far below any frame time that matters to the simulation.
+            constexpr double kTickEpsilon = 1e-6;
+
+            std::size_t steps = 0;
+            while (pipeline.Accumulator + kTickEpsilon >= rate && steps < mMaxStepsPerFrame)
             {
-                mReadyPipelineIds.push_back(pipeline.Id);
-
-                pipeline.Accumulator -= pipeline.Rate;
+                pipeline.Accumulator = std::max(0.0, pipeline.Accumulator - rate);
+                ++steps;
             }
+
+            // Still behind after the cap: drop the excess whole ticks and keep the fraction,
+            // so the drop is visible instead of turning into a permanent debt.
+            if (pipeline.Accumulator + kTickEpsilon >= rate)
+            {
+                const double remainder = std::fmod(pipeline.Accumulator, rate);
+                pipeline.DiscardedTime += pipeline.Accumulator - remainder;
+                pipeline.Accumulator = remainder;
+            }
+
+            if (steps > 0)
+                mReadyPipelines.push_back({ pipeline.Id, steps });
         }
+    }
+
+    std::size_t SystemManager::GetFrameStepCount() const
+    {
+        std::size_t steps = 0;
+        for (const auto& ready : mReadyPipelines)
+            steps = std::max(steps, ready.Steps);
+        return steps;
     }
 
     void SystemManager::RunPhase(const Phase                           phase,
                                  const float                           dt,
+                                 const std::size_t                     step,
                                  const skr::Arc<skr::ServiceProvider>& serviceProvider)
     {
         const char* scheduleLabel =
@@ -139,12 +169,12 @@ namespace FREYR_NAMESPACE
 
         auto registry = serviceProvider->GetService<Registry>();
 
-        for (const auto pipelineId : mReadyPipelineIds)
+        for (const auto ready : mReadyPipelines)
         {
-            if (!HasPipeline(pipelineId))
+            if (step >= ready.Steps || !HasPipeline(ready.Id))
                 continue;
 
-            const auto& pipeline = GetPipeline(pipelineId);
+            const auto& pipeline = GetPipeline(ready.Id);
 
             FREYR_TRACE_BEGIN("FREYR", pipeline.Name.data());
 
@@ -191,21 +221,24 @@ namespace FREYR_NAMESPACE
     }
 
     void SystemManager::PreUpdate(const float                           dt,
-                                  const skr::Arc<skr::ServiceProvider>& serviceProvider)
+                                  const skr::Arc<skr::ServiceProvider>& serviceProvider,
+                                  const std::size_t                     step)
     {
-        RunPhase(Phase::PreUpdate, dt, serviceProvider);
+        RunPhase(Phase::PreUpdate, dt, step, serviceProvider);
     }
 
     void SystemManager::Update(const float                           dt,
-                               const skr::Arc<skr::ServiceProvider>& serviceProvider)
+                               const skr::Arc<skr::ServiceProvider>& serviceProvider,
+                               const std::size_t                     step)
     {
-        RunPhase(Phase::Update, dt, serviceProvider);
+        RunPhase(Phase::Update, dt, step, serviceProvider);
     }
 
     void SystemManager::PostUpdate(const float                           dt,
-                                   const skr::Arc<skr::ServiceProvider>& serviceProvider)
+                                   const skr::Arc<skr::ServiceProvider>& serviceProvider,
+                                   const std::size_t                     step)
     {
-        RunPhase(Phase::PostUpdate, dt, serviceProvider);
+        RunPhase(Phase::PostUpdate, dt, step, serviceProvider);
     }
 
 } // namespace FREYR_NAMESPACE

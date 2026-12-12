@@ -71,7 +71,29 @@ namespace FREYR_NAMESPACE
             auto& pipeline   = PipelineAt(pipelineId);
             pipeline.Enabled = enabled;
             if (!enabled)
-                pipeline.Accumulator = 0.0f;
+                pipeline.Accumulator = 0.0;
+        }
+
+        /// Upper bound on fixed ticks a fixed-rate pipeline runs in one frame. Ticks due beyond
+        /// the bound are dropped and counted in Pipeline::DiscardedTime. Must be at least 1.
+        void SetMaxStepsPerFrame(std::size_t maxSteps)
+        {
+            mMaxStepsPerFrame = maxSteps == 0 ? 1 : maxSteps;
+        }
+
+        [[nodiscard]] std::size_t GetMaxStepsPerFrame() const
+        {
+            return mMaxStepsPerFrame;
+        }
+
+        [[nodiscard]] double GetPipelineAccumulator(const int32_t pipelineId) const
+        {
+            return PipelineAt(pipelineId).Accumulator;
+        }
+
+        [[nodiscard]] double GetPipelineDiscardedTime(const int32_t pipelineId) const
+        {
+            return PipelineAt(pipelineId).DiscardedTime;
         }
 
         [[nodiscard]] bool IsPipelineEnabled(int32_t pipelineId) const
@@ -173,11 +195,23 @@ namespace FREYR_NAMESPACE
             return mSystems.contains(systemId);
         }
 
+        /// Decides, for every enabled pipeline, how many steps run this frame. Fixed-rate
+        /// pipelines get floor(accumulator / rate) steps, capped by MaxStepsPerFrame; frame-rate
+        /// pipelines (rate 0) get exactly one step.
         void Accumulate(float dt);
 
-        void PreUpdate(float dt, const skr::Arc<skr::ServiceProvider>& serviceProvider);
-        void Update(float dt, const skr::Arc<skr::ServiceProvider>& serviceProvider);
-        void PostUpdate(float dt, const skr::Arc<skr::ServiceProvider>& serviceProvider);
+        /// Number of steps the frame needs: the largest step count among the pipelines picked by
+        /// Accumulate. Zero when nothing is ready.
+        [[nodiscard]] std::size_t GetFrameStepCount() const;
+
+        /// Runs the Pre/Update/Post phases for step `step` (0-based). Each phase is one barrier
+        /// group; the caller waits for workers and flushes between phases and steps.
+        void PreUpdate(float dt, const skr::Arc<skr::ServiceProvider>& serviceProvider,
+                       std::size_t step = 0);
+        void Update(float dt, const skr::Arc<skr::ServiceProvider>& serviceProvider,
+                    std::size_t step = 0);
+        void PostUpdate(float dt, const skr::Arc<skr::ServiceProvider>& serviceProvider,
+                        std::size_t step = 0);
 
         [[nodiscard]] std::string_view GetSystemLabel(const SystemId systemId) const
         {
@@ -289,7 +323,8 @@ namespace FREYR_NAMESPACE
             PostUpdate
         };
 
-        void RunPhase(Phase phase, float dt, const skr::Arc<skr::ServiceProvider>& serviceProvider);
+        void RunPhase(Phase phase, float dt, std::size_t step,
+                      const skr::Arc<skr::ServiceProvider>& serviceProvider);
 
         [[nodiscard]] skr::Arc<System> GetSystem(
             const SystemId systemId, const skr::Arc<skr::ServiceProvider>& serviceProvider) const
@@ -357,7 +392,14 @@ namespace FREYR_NAMESPACE
         std::vector<std::function<void(skr::ServiceProvider&)>> mSystemDetachers;
         std::vector<std::string>                                mSystemLabels;
         std::vector<Pipeline>                                   mPipelines;
-        std::vector<int32_t>                                    mReadyPipelineIds;
+        struct ReadyPipeline
+        {
+            int32_t     Id;
+            std::size_t Steps;
+        };
+
+        std::vector<ReadyPipeline>                              mReadyPipelines;
+        std::size_t                                             mMaxStepsPerFrame = 5;
         int32_t                                                 mNextPipelineId = 0;
         std::unordered_map<SystemId, SystemScheduleMeta>        mScheduleMeta;
         bool                                                    mPipelinesDirty = false;

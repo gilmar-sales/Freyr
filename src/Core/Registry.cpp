@@ -118,23 +118,32 @@ namespace FREYR_NAMESPACE
         mSystemManager->Accumulate(deltaTime);
         const auto provider = mServiceProvider.lock()->CreateServiceScope()->GetServiceProvider();
 
-        mSystemManager->PreUpdate(deltaTime, provider);
-        mThreadPool->WaitForAllTasks();
-        mHierarchyManager->FlushComponentSync();
-        mComponentManager->ExecutePendingMutations();
-        DestroyEntities();
+        // Each step runs Pre/Update/Post for the pipelines that are due at that step. Frame-rate
+        // pipelines only take step 0, so the extra fixed ticks never repeat them.
+        const std::size_t stepCount = mSystemManager->GetFrameStepCount();
+        for (std::size_t step = 0; step < stepCount; ++step)
+        {
+            if (step > 0)
+                mComponentManager->AdvanceTick();
 
-        mSystemManager->Update(deltaTime, provider);
-        mThreadPool->WaitForAllTasks();
-        mHierarchyManager->FlushComponentSync();
-        mComponentManager->ExecutePendingMutations();
-        DestroyEntities();
+            mSystemManager->PreUpdate(deltaTime, provider, step);
+            mThreadPool->WaitForAllTasks();
+            mHierarchyManager->FlushComponentSync();
+            mComponentManager->ExecutePendingMutations();
+            DestroyEntities();
 
-        mSystemManager->PostUpdate(deltaTime, provider);
-        mThreadPool->WaitForAllTasks();
-        mHierarchyManager->FlushComponentSync();
-        mComponentManager->ExecutePendingMutations();
-        DestroyEntities();
+            mSystemManager->Update(deltaTime, provider, step);
+            mThreadPool->WaitForAllTasks();
+            mHierarchyManager->FlushComponentSync();
+            mComponentManager->ExecutePendingMutations();
+            DestroyEntities();
+
+            mSystemManager->PostUpdate(deltaTime, provider, step);
+            mThreadPool->WaitForAllTasks();
+            mHierarchyManager->FlushComponentSync();
+            mComponentManager->ExecutePendingMutations();
+            DestroyEntities();
+        }
 
         mThreadPool->StopWorkers();
         mObserverManager.Flush();
@@ -222,6 +231,21 @@ namespace FREYR_NAMESPACE
     void Registry::SetPipelineEnabled(const int32_t pipelineId, const bool enabled)
     {
         mSystemManager->SetPipelineEnabled(pipelineId, enabled);
+    }
+
+    void Registry::SetMaxStepsPerFrame(const std::size_t maxSteps)
+    {
+        mSystemManager->SetMaxStepsPerFrame(maxSteps);
+    }
+
+    double Registry::GetPipelineAccumulator(const int32_t pipelineId) const
+    {
+        return mSystemManager->GetPipelineAccumulator(pipelineId);
+    }
+
+    double Registry::GetPipelineDiscardedTime(const int32_t pipelineId) const
+    {
+        return mSystemManager->GetPipelineDiscardedTime(pipelineId);
     }
 
     bool Registry::IsPipelineEnabled(const int32_t pipelineId) const

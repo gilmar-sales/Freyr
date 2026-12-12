@@ -452,6 +452,15 @@ namespace FREYR_NAMESPACE
 
         [[nodiscard]] bool IsPipelineEnabled(const int32_t pipelineId) const;
 
+        /// Caps the fixed ticks one frame may run per pipeline (see SystemManager).
+        void SetMaxStepsPerFrame(std::size_t maxSteps);
+
+        /// Time carried into the next frame by a fixed-rate pipeline, in seconds.
+        [[nodiscard]] double GetPipelineAccumulator(int32_t pipelineId) const;
+
+        /// Simulated time dropped by a fixed-rate pipeline because it hit the step cap, in seconds.
+        [[nodiscard]] double GetPipelineDiscardedTime(int32_t pipelineId) const;
+
         [[nodiscard]] int32_t GetPipelineCount() const;
 
         [[nodiscard]] PipelineView GetPipeline(const int32_t pipelineId) const;
@@ -619,7 +628,10 @@ namespace FREYR_NAMESPACE
          *
          * @param deltaTime  Time elapsed since last frame in seconds
          *
-         * @note Calls SystemManager::Update, then DestroyEntities() to finalize queued deletions.
+         * @note Fixed-rate pipelines run once per tick they owe this frame (bounded by
+         *       SystemManager::SetMaxStepsPerFrame); frame-rate pipelines run once. Each tick
+         *       runs PreUpdate/Update/PostUpdate with a barrier and DestroyEntities() after each
+         *       phase.
          */
         void Update(float deltaTime);
 

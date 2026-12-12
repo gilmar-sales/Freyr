@@ -29,7 +29,7 @@ sequenceDiagram
     Note over SM: Each frame, Accumulate(dt)
     SM->>SM: accumulator += dt
 
-    alt accumulator >= rate (1/60s)
+    loop for each whole interval owed, up to MaxStepsPerFrame (default 5)
         SM->>Pipeline: PreUpdate
         Pipeline->>S1: PreUpdate(dt)
         Pipeline->>S2: PreUpdate(dt)
@@ -52,8 +52,7 @@ sequenceDiagram
         SM->>SM: DestroyEntities()
 
         SM->>SM: accumulator -= rate
-    else
-        Note over SM: Pipeline does not execute this frame
+    Note over SM: Excess beyond the cap is dropped and counted as discarded time
     end
 ```
 
@@ -104,6 +103,12 @@ pipeline.WithRate(0.0f);  // every frame
 !!! note "Rate conversion"
     The builder converts `rate` → interval: `interval = rate > 0 ? 1.0f / rate : 0.0f`.
     An interval of `0.0f` means the pipeline runs every frame.
+
+!!! note "Catch-up ticks"
+    A fixed-rate pipeline runs once per interval owed by the frame time, so a 0.25 s frame at 10 Hz runs two ticks in that frame. The
+    leftover fraction carries to the next frame. At most `SystemManager::SetMaxStepsPerFrame` ticks run per frame (default 5). Time
+    beyond that is dropped and reported by `Registry::GetPipelineDiscardedTime`. Frame-rate pipelines (rate 0) still run once per frame.
+    Each tick runs its own Pre/Update/Post phases with a barrier between them.
 
 **Use cases for different rates:**
 

@@ -75,7 +75,7 @@ if (FREYR_PROFILING)
   set_target_properties(perfetto PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif (FREYR_PROFILING)
 
-project(Freyr LANGUAGES C CXX VERSION 0.43.1)
+project(Freyr LANGUAGES C CXX VERSION 0.44.0)
 
 if (FREYR_BUILD_EXAMPLES)
   add_subdirectory(examples)

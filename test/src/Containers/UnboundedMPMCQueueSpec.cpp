@@ -114,3 +114,80 @@ TEST(UnboundedMPMCQueueSpec, ShouldCrossSegmentWhileConsumerIsActive)
     EXPECT_EQ(consumed.load(), valueCount);
     EXPECT_TRUE(queue.empty());
 }
+
+TEST(UnboundedMPMCQueueSpec, ShouldReuseStorageAfterDrainingSegments)
+{
+    struct Value
+    {
+        const Value* address = this;
+    };
+
+    rigtorp::UnboundedMPMCQueue<Value, 3> queue;
+    const Value*                          addresses[6];
+    Value                                 result;
+    for (auto& address : addresses)
+    {
+        queue.emplace();
+        ASSERT_TRUE(queue.try_pop(result));
+        address = result.address;
+    }
+    EXPECT_EQ(addresses[0], addresses[3]);
+
+    for (auto& address : addresses)
+        queue.emplace();
+    for (auto& address : addresses)
+    {
+        queue.pop(result);
+        address = result.address;
+    }
+    for (auto& address : addresses)
+        ASSERT_TRUE(queue.try_emplace());
+    for (auto address : addresses)
+    {
+        ASSERT_TRUE(queue.try_pop(result));
+        EXPECT_EQ(result.address, address);
+    }
+}
+
+TEST(UnboundedMPMCQueueSpec, ShouldKeepStorageAliveUntilMoveCompletes)
+{
+    struct Value
+    {
+        int               number;
+        std::atomic_bool* moving = nullptr;
+
+        Value& operator=(Value&& other) noexcept
+        {
+            if (auto* flag = other.moving)
+            {
+                flag->store(true, std::memory_order_release);
+                while (flag->load(std::memory_order_acquire))
+                    std::this_thread::yield();
+            }
+            number = other.number;
+            return *this;
+        }
+    };
+
+    std::atomic_bool                      moving { false };
+    rigtorp::UnboundedMPMCQueue<Value, 2> queue;
+    queue.emplace(1, &moving);
+    queue.emplace(2);
+    Value       first {};
+    std::thread reader([&] { queue.pop(first); });
+    while (!moving.load(std::memory_order_acquire))
+        std::this_thread::yield();
+
+    Value second {};
+    queue.pop(second);
+    queue.emplace(3);
+    moving.store(false, std::memory_order_release);
+
+    reader.join();
+
+    EXPECT_EQ(first.number, 1);
+    EXPECT_EQ(second.number, 2);
+    Value third {};
+    ASSERT_TRUE(queue.try_pop(third));
+    EXPECT_EQ(third.number, 3);
+}

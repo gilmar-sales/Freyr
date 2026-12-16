@@ -24,7 +24,7 @@ namespace rigtorp
             struct alignas(CacheLineSize) Slot
             {
                 alignas(CacheLineSize) std::atomic<std::uint64_t> sequence { 0 };
-                alignas(T) std::byte storage[sizeof(T)]{};
+                alignas(T) std::byte storage[sizeof(T)] {};
 
                 template <typename... Args>
                 void construct(Args&&... args) noexcept
@@ -44,13 +44,24 @@ namespace rigtorp
 
             struct Segment
             {
-                explicit Segment(const std::uint64_t first) : first(first)
+                explicit Segment(std::uint64_t start) { reset(start); }
+
+                void reset(std::uint64_t start) noexcept
                 {
+                    next = nullptr;
                     for (std::size_t i = 0; i < SegmentCapacity; ++i)
-                    {
-                        new (&slots[i]) Slot;
-                        slots[i].sequence.store(first + i, std::memory_order_relaxed);
-                    }
+                        slots[i].sequence.store(start + i, std::memory_order_relaxed);
+                    first.store(start, std::memory_order_release);
+                }
+
+                bool drained() const noexcept
+                {
+                    const auto start = first.load(std::memory_order_relaxed);
+                    for (std::size_t i = 0; i < SegmentCapacity; ++i)
+                        if (slots[i].sequence.load(std::memory_order_acquire) !=
+                            start + i + SegmentCapacity)
+                            return false;
+                    return true;
                 }
 
                 ~Segment() noexcept
@@ -58,25 +69,23 @@ namespace rigtorp
                     for (std::size_t i = 0; i < SegmentCapacity; ++i)
                     {
                         const auto sequence = slots[i].sequence.load(std::memory_order_relaxed);
-                        if (sequence == first + i + 1)
+                        if (sequence == first.load(std::memory_order_relaxed) + i + 1)
                             slots[i].destroy();
-                        slots[i].~Slot();
                     }
                 }
 
-                const std::uint64_t first;
-                alignas(CacheLineSize) std::atomic<Segment*> next { nullptr };
-                Slot slots[SegmentCapacity];
+                std::atomic<std::uint64_t> first;
+                Segment*                   next;
+                Slot                       slots[SegmentCapacity];
             };
 
           public:
-            UnboundedQueue() : mProducerSegment(new Segment(0)), mConsumerSegment(mProducerSegment.load())
+            UnboundedQueue()
             {
-                mSegments.push_back(std::unique_ptr<Segment>(mProducerSegment.load()));
+                mOldest = allocateSegment(0);
+                mProducerSegment.store(mOldest, std::memory_order_relaxed);
+                mConsumerSegment.store(mOldest, std::memory_order_relaxed);
             }
-
-            ~UnboundedQueue() noexcept
-            = default;
 
             UnboundedQueue(const UnboundedQueue&)            = delete;
             UnboundedQueue& operator=(const UnboundedQueue&) = delete;
@@ -86,7 +95,7 @@ namespace rigtorp
             {
                 static_assert(std::is_nothrow_constructible_v<T, Args&&...>);
                 const auto reservation = reserveProducer();
-                auto&      slot        = reservation.segment->slots[reservation.position - reservation.segment->first];
+                auto& slot = reservation.segment->slots[reservation.position % SegmentCapacity];
                 while (slot.sequence.load(std::memory_order_acquire) != reservation.position)
                     ;
                 slot.construct(std::forward<Args>(args)...);
@@ -110,7 +119,7 @@ namespace rigtorp
                     return false;
                 }
 
-                auto& slot    = segment->slots[position - segment->first];
+                auto& slot = segment->slots[position % SegmentCapacity];
                 while (slot.sequence.load(std::memory_order_acquire) != position)
                     ;
                 slot.construct(std::forward<Args>(args)...);
@@ -147,12 +156,13 @@ namespace rigtorp
             void pop(T& value) noexcept
             {
                 const auto reservation = reserveConsumer();
-                auto&      slot        = reservation.segment->slots[reservation.position - reservation.segment->first];
+                auto& slot = reservation.segment->slots[reservation.position % SegmentCapacity];
                 while (slot.sequence.load(std::memory_order_acquire) != reservation.position + 1)
                     ;
                 value = slot.move();
                 slot.destroy();
-                slot.sequence.store(reservation.position + SegmentCapacity, std::memory_order_release);
+                slot.sequence.store(reservation.position + SegmentCapacity,
+                                    std::memory_order_release);
             }
 
             bool try_pop(T& value) noexcept
@@ -163,14 +173,8 @@ namespace rigtorp
                     auto* segment = segmentForConsumer(position);
                     if (segment == nullptr)
                         return false;
-                    if (position < segment->first)
-                    {
-                        position = mTail.load(std::memory_order_acquire);
-                        continue;
-                    }
-
-                    auto& slot     = segment->slots[position - segment->first];
-                    const auto seq = slot.sequence.load(std::memory_order_acquire);
+                    auto&      slot = segment->slots[position % SegmentCapacity];
+                    const auto seq  = slot.sequence.load(std::memory_order_acquire);
                     if (seq != position + 1)
                     {
                         if (mTail.load(std::memory_order_acquire) == position)
@@ -179,7 +183,8 @@ namespace rigtorp
                         continue;
                     }
 
-                    if (mTail.compare_exchange_weak(position, position + 1, std::memory_order_relaxed))
+                    if (mTail.compare_exchange_weak(
+                            position, position + 1, std::memory_order_relaxed))
                     {
                         value = slot.move();
                         slot.destroy();
@@ -201,7 +206,7 @@ namespace rigtorp
             struct Reservation
             {
                 std::uint64_t position;
-                Segment*       segment;
+                Segment*      segment;
             };
 
             Reservation reserveProducer()
@@ -209,21 +214,17 @@ namespace rigtorp
                 auto position = mHead.load(std::memory_order_relaxed);
                 for (;;)
                 {
-                    auto* segment = mProducerSegment.load(std::memory_order_acquire);
-                    if (position < segment->first)
+                    auto*      segment = mProducerSegment.load(std::memory_order_acquire);
+                    const auto first   = segment->first.load(std::memory_order_acquire);
+                    if (position < first || position - first >= SegmentCapacity)
                     {
+                        if (position >= first)
+                            advanceProducer(position);
                         position = mHead.load(std::memory_order_relaxed);
                         continue;
                     }
-                    if (position >= segment->first + SegmentCapacity)
-                    {
-                        ensureNext(segment);
-                        mProducerSegment.compare_exchange_weak(
-                            segment, segment->next.load(std::memory_order_acquire), std::memory_order_release);
-                        position = mHead.load(std::memory_order_relaxed);
-                        continue;
-                    }
-                    if (mHead.compare_exchange_weak(position, position + 1, std::memory_order_relaxed))
+                    if (mHead.compare_exchange_weak(
+                            position, position + 1, std::memory_order_relaxed))
                         return { position, segment };
                 }
             }
@@ -233,58 +234,78 @@ namespace rigtorp
                 auto position = mTail.load(std::memory_order_relaxed);
                 for (;;)
                 {
-                    auto* segment = mConsumerSegment.load(std::memory_order_acquire);
-                    if (position < segment->first)
+                    auto* segment = segmentForConsumer(position);
+                    if (!segment)
                     {
                         position = mTail.load(std::memory_order_relaxed);
                         continue;
                     }
-                    if (position >= segment->first + SegmentCapacity)
-                    {
-                        auto* next = segment->next.load(std::memory_order_acquire);
-                        while (next == nullptr)
-                            next = segment->next.load(std::memory_order_acquire);
-                        mConsumerSegment.compare_exchange_weak(segment, next, std::memory_order_release);
-                        position = mTail.load(std::memory_order_relaxed);
-                        continue;
-                    }
-                    if (mTail.compare_exchange_weak(position, position + 1, std::memory_order_relaxed))
+                    if (mTail.compare_exchange_weak(
+                            position, position + 1, std::memory_order_relaxed))
                         return { position, segment };
                 }
             }
 
-            Segment* segmentForConsumer(const std::uint64_t position) const noexcept
+            Segment* segmentForConsumer(std::uint64_t position) noexcept
             {
-                auto* segment = mConsumerSegment.load(std::memory_order_acquire);
-                while (position >= segment->first + SegmentCapacity)
+                auto*      segment = mConsumerSegment.load(std::memory_order_acquire);
+                const auto first   = segment->first.load(std::memory_order_acquire);
+                if (position >= first && position - first < SegmentCapacity)
+                    return segment;
+
+                std::lock_guard lock(mSegmentMutex);
+                segment          = mConsumerSegment.load(std::memory_order_relaxed);
+                const auto start = segment->first.load(std::memory_order_relaxed);
+                if (position < start)
+                    return segment;
+                if (position - start >= SegmentCapacity)
                 {
-                    segment = segment->next.load(std::memory_order_acquire);
-                    if (segment == nullptr)
-                        return nullptr;
+                    segment = segment->next;
+                    if (segment)
+                        mConsumerSegment.store(segment, std::memory_order_release);
                 }
                 return segment;
             }
 
-            void ensureNext(Segment* segment)
+            Segment* allocateSegment(std::uint64_t first)
             {
-                if (segment->next.load(std::memory_order_acquire) != nullptr)
-                    return;
-
-                std::lock_guard lock(mSegmentMutex);
-                if (segment->next.load(std::memory_order_relaxed) == nullptr)
-                {
-                    auto next = std::make_unique<Segment>(segment->first + SegmentCapacity);
-                    auto* raw = next.get();
-                    mSegments.push_back(std::move(next));
-                    segment->next.store(raw, std::memory_order_release);
-                }
+                return mSegments.emplace_back(std::make_unique<Segment>(first)).get();
             }
 
+            void advanceProducer(std::uint64_t position)
+            {
+                std::lock_guard lock(mSegmentMutex);
+                auto*           current = mProducerSegment.load(std::memory_order_relaxed);
+                const auto start = current->first.load(std::memory_order_relaxed) + SegmentCapacity;
+                if (position != start)
+                    return;
+
+                Segment* next;
+                if (mOldest->drained())
+                {
+                    next = mOldest;
+                    if (next != current)
+                    {
+                        mOldest = next->next;
+                        if (mConsumerSegment.load(std::memory_order_relaxed) == next)
+                            mConsumerSegment.store(mOldest, std::memory_order_release);
+                    }
+                    next->reset(start);
+                }
+                else
+                    next = allocateSegment(start);
+
+                if (current != next)
+                    current->next = next;
+                mProducerSegment.store(next, std::memory_order_release);
+            }
+
+            Segment* mOldest;
             alignas(CacheLineSize) std::atomic<std::uint64_t> mHead { 0 };
             alignas(CacheLineSize) std::atomic<std::uint64_t> mTail { 0 };
-            std::atomic<Segment*> mProducerSegment;
-            std::atomic<Segment*> mConsumerSegment;
-            std::mutex mSegmentMutex;
+            std::atomic<Segment*>                 mProducerSegment;
+            std::atomic<Segment*>                 mConsumerSegment;
+            std::mutex                            mSegmentMutex;
             std::vector<std::unique_ptr<Segment>> mSegments;
         };
     } // namespace mpmc

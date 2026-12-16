@@ -1,11 +1,13 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include <atomic>
 #include <thread>
 
 namespace FREYR_NAMESPACE
 {
-    class TaskCounter
+    class FR_API TaskCounter
     {
 
       public:

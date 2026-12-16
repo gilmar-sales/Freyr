@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Pch.hpp"
 
 #include "Freyr/Builders/FreyrOptionsBuilder.hpp"
@@ -15,7 +17,7 @@ namespace FREYR_NAMESPACE
 {
     class SystemManager;
 
-    class FreyrExtension : public skr::IExtension
+    class FR_API FreyrExtension : public skr::IExtension
     {
       public:
         template <typename T>

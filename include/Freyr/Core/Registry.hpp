@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Builders/ArchetypeBuilder.hpp"
 #include "Freyr/Base/Tags.hpp"
 #include "Freyr/Core/ComponentManager.hpp"
@@ -16,7 +18,7 @@
 
 namespace FREYR_NAMESPACE
 {
-    class Registry : public std::enable_shared_from_this<Registry>
+    class FR_API Registry : public std::enable_shared_from_this<Registry>
     {
       public:
         /**

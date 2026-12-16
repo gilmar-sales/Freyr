@@ -94,7 +94,7 @@ Consequences: structural changes (add/remove component, destroy) made during a p
 
 ## Dependencies
 
-- **Skirnir** (v0.23.1) — fetched automatically via FetchContent
+- **Skirnir** (v0.26.0) — fetched automatically via FetchContent
 - **Perfetto** — vendored in `vendor/perfetto` as the amalgamated SDK (plain files, not a submodule); used only when `FREYR_PROFILING=ON`
 - **Google Test** (v1.17.0) — test framework
 

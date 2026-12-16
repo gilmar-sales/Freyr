@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Containers/Archetype.hpp"
 #include "Freyr/Containers/Signature.hpp"
 #include "Freyr/Query/Filter.hpp"
@@ -35,7 +37,7 @@ namespace FREYR_NAMESPACE
         }
     };
 
-    class ArchetypeMatchIndex
+    class FR_API ArchetypeMatchIndex
     {
       public:
         using BootstrapFn = std::function<std::vector<Archetype*>(const Signature& includeSignature)>;

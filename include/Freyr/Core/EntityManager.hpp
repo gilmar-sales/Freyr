@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Base/Entity.hpp"
 #include "Freyr/Concurrency/UnboundedMPMCQueue.hpp"
 #include "Freyr/Containers/PagedArray.hpp"
@@ -14,7 +16,7 @@
 namespace FREYR_NAMESPACE
 {
 
-    class EntityManager
+    class FR_API EntityManager
     {
       public:
         Entity CreateEntity()

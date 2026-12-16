@@ -6,8 +6,20 @@
 namespace FREYR_NAMESPACE
 {
 
-    thread_local size_t        ThreadPool::ThreadId       = 0;
-    thread_local std::uint32_t ThreadPool::mQueueLcgState = 0;
+    namespace
+    {
+        constexpr std::uint32_t LCG_MULTIPLIER = 1103515245u;
+        constexpr std::uint32_t LCG_INCREMENT  = 12345u;
+
+        thread_local size_t        ThreadId       = 0;
+        thread_local std::uint32_t mQueueLcgState = 0;
+    } // namespace
+
+    std::uint32_t ThreadPool::NextQueueSeed()
+    {
+        mQueueLcgState = mQueueLcgState * LCG_MULTIPLIER + LCG_INCREMENT;
+        return mQueueLcgState;
+    }
 
     void ThreadPool::publishState(State state)
     {

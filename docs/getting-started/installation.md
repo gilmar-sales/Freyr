@@ -136,7 +136,7 @@ FetchContent_MakeAvailable(freyr)
 target_link_libraries(your_target PRIVATE freyr::freyr)
 ```
 
-Freyr will automatically find or fetch its own dependencies (Skirnir v0.23.3, Google Test v1.17.0).
+Freyr will automatically find or fetch its own dependencies (Skirnir v0.26.0, Google Test v1.17.0).
 
 ---
 

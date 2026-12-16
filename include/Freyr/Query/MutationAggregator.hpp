@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Query/Mutation.hpp"
 #include "Freyr/Concurrency/ThreadPool.hpp"
 
@@ -9,7 +11,7 @@
 namespace FREYR_NAMESPACE
 {
 
-    class MutationAggregator
+    class FR_API MutationAggregator
     {
       public:
         explicit MutationAggregator(const skr::Arc<ComponentManager>& componentManager,

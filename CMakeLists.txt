@@ -7,6 +7,9 @@ option(FREYR_ASSERTIONS
        (Always off on Release builds)"
        OFF)
 option(FREYR_COVERAGE "Enable gcov coverage instrumentation (GCC/Clang)" OFF)
+option(FREYR_BUILD_SHARED
+       "Build Freyr as a shared library (freyr.dll / libfreyr.so)"
+       "${BUILD_SHARED_LIBS}")
 
 if (${CMAKE_CURRENT_SOURCE_DIR} STREQUAL ${CMAKE_SOURCE_DIR})
   option(FREYR_PROFILING "Enables perfetto profiling" OFF)
@@ -46,16 +49,30 @@ endif ()
 
 include(FetchContent)
 
+if (FREYR_BUILD_SHARED)
+  # Skirnir owns process-wide state (type-name registry, logger scope stack);
+  # it must be shared too or each module would get its own copy.
+  if (NOT DEFINED SKIRNIR_BUILD_SHARED)
+    set(SKIRNIR_BUILD_SHARED ON)
+  endif ()
+  if (WIN32 AND NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    # Keep the DLLs next to the executables that load them.
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+  endif ()
+endif ()
+
 fetchcontent_declare(
         skirnir
         GIT_REPOSITORY "https://github.com/gilmar-sales/Skirnir.git"
-        GIT_TAG "v0.23.3"
+        GIT_TAG "v0.26.0"
         GIT_SHALLOW TRUE
 )
 fetchcontent_makeavailable(skirnir)
 
+
 if (FREYR_PROFILING)
   add_subdirectory(vendor/perfetto)
+  set_target_properties(perfetto PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif (FREYR_PROFILING)
 
 project(Freyr LANGUAGES C CXX VERSION 0.43.1)
@@ -80,7 +97,17 @@ file(GLOB_RECURSE FREYR_SOURCE
         include/**.hpp
 )
 
-add_library(freyr ${FREYR_SOURCE})
+if (FREYR_BUILD_SHARED)
+  add_library(freyr SHARED ${FREYR_SOURCE})
+  target_compile_definitions(freyr PRIVATE FR_BUILDING_DLL)
+  if (MINGW)
+    set_target_properties(freyr PROPERTIES PREFIX "")
+  endif ()
+else ()
+  add_library(freyr STATIC ${FREYR_SOURCE})
+  target_compile_definitions(freyr PUBLIC FR_STATIC)
+endif ()
+set_target_properties(freyr PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(freyr::freyr ALIAS freyr)
 
 target_link_libraries(freyr PUBLIC skirnir)
@@ -99,7 +126,7 @@ endif (FREYR_ASSERTIONS)
 
 if (FREYR_PROFILING)
   target_compile_definitions(freyr PUBLIC FREYR_PROFILING=1)
-  target_link_libraries(freyr PUBLIC perfetto)
+  target_link_libraries(freyr PRIVATE perfetto)
 endif (FREYR_PROFILING)
 
 if (FREYR_COVERAGE)

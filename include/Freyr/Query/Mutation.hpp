@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Core/ComponentManager.hpp"
 #include "Freyr/Query/Filter.hpp"
 #include "Freyr/Meta/CallableComponents.hpp"
@@ -30,7 +32,7 @@ namespace FREYR_NAMESPACE
         Tick changeTick                                     = 0;
     };
 
-    class Mutation
+    class FR_API Mutation
     {
       public:
         /**

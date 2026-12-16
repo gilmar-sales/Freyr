@@ -1,12 +1,14 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 namespace FREYR_NAMESPACE
 {
 
     /**
      * @brief Provides low-level hardware abstraction and topology information.
      */
-    class Processor
+    class FR_API Processor
     {
       public:
         Processor() = delete;

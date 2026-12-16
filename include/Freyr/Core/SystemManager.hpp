@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Core/Pipeline.hpp"
 
 #include "Freyr/Containers/SparseSet.hpp"
@@ -21,7 +23,7 @@ namespace FREYR_NAMESPACE
         std::function<bool(Registry&)>        runIf;
     };
 
-    class SystemManager
+    class FR_API SystemManager
     {
       public:
         explicit SystemManager(const skr::Arc<FreyrOptions>&       freyrOptions,

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Core/Registry.hpp"
 
 #include <istream>
@@ -15,13 +17,13 @@ namespace FREYR_NAMESPACE
         using std::runtime_error::runtime_error;
     };
 
-    class SnapshotWriter
+    class FR_API SnapshotWriter
     {
       public:
         void Save(Registry& registry, std::ostream& out) const;
     };
 
-    class SnapshotReader
+    class FR_API SnapshotReader
     {
       public:
         void Load(Registry& registry, std::istream& in) const;

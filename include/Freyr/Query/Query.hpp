@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Containers/ChunkView.hpp"
 #include "Freyr/Core/ComponentManager.hpp"
 #include "Freyr/Query/Filter.hpp"
@@ -26,7 +28,7 @@ namespace FREYR_NAMESPACE
      * @note Query instances are typically obtained from Scene::CreateQuery() and
      *       should not be stored long-term as they hold references to ComponentManager.
      */
-    class Query
+    class FR_API Query
     {
       public:
         /**

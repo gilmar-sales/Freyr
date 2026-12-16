@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Base/Component.hpp"
 #include "Freyr/Base/Entity.hpp"
 
@@ -11,7 +13,7 @@
 
 namespace FREYR_NAMESPACE
 {
-    class ObserverManager
+    class FR_API ObserverManager
     {
       public:
         template <typename T>

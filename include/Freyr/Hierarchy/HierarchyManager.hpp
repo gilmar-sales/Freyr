@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Containers/SparseSet.hpp"
 #include "Freyr/Core/ComponentManager.hpp"
 #include "Freyr/Core/EntityManager.hpp"
@@ -16,7 +18,7 @@
 
 namespace FREYR_NAMESPACE
 {
-    class HierarchyManager
+    class FR_API HierarchyManager
     {
       public:
         class ChildRange

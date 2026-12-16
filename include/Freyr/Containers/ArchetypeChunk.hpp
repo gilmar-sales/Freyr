@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Base/Entity.hpp"
 #include "Freyr/Containers/ComponentArray.hpp"
 #include "Freyr/Core/ComponentTicks.hpp"
@@ -12,7 +14,7 @@
 
 namespace FREYR_NAMESPACE
 {
-    class ArchetypeChunk
+    class FR_API ArchetypeChunk
     {
       public:
         explicit ArchetypeChunk(std::string_view              internalName,

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Base/TypeNameId.hpp"
 #include "Freyr/Diagnostics/Assertions.hpp"
 
@@ -21,7 +23,7 @@ namespace FREYR_NAMESPACE
         return id;
     }
 
-    class ResourceManager
+    class FR_API ResourceManager
     {
       public:
         template <typename T>

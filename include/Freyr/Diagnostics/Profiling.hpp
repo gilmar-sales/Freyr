@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include <cstdint>
 #include <cstddef>
 #include <memory>
@@ -13,7 +15,7 @@ namespace perfetto
 
 namespace FREYR_NAMESPACE
 {
-    class FreyrScopedTrace
+    class FR_API FreyrScopedTrace
     {
       public:
         FreyrScopedTrace(const char* category, const char* name, std::uint64_t trackId);
@@ -27,18 +29,18 @@ namespace FREYR_NAMESPACE
         std::uint64_t mTrackId;
     };
 
-    [[nodiscard]] std::uint64_t FreyrCurrentTraceTrackId();
-    void                        FreyrSetTraceTrackId(std::uint64_t trackId);
+    [[nodiscard]] FR_API std::uint64_t FreyrCurrentTraceTrackId();
+    FR_API void                        FreyrSetTraceTrackId(std::uint64_t trackId);
 
-    void FreyrTraceBegin(const char* category, const char* name, std::uint64_t trackId);
-    void FreyrTraceEnd(const char* category, std::uint64_t trackId);
-    void FreyrTraceInstant(const char* category, const char* name, std::uint64_t trackId);
+    FR_API void FreyrTraceBegin(const char* category, const char* name, std::uint64_t trackId);
+    FR_API void FreyrTraceEnd(const char* category, std::uint64_t trackId);
+    FR_API void FreyrTraceInstant(const char* category, const char* name, std::uint64_t trackId);
 
-    void FreyrRegisterMainThreadTrack();
-    void FreyrRegisterWorkerTracks(std::size_t workerCount);
+    FR_API void FreyrRegisterMainThreadTrack();
+    FR_API void FreyrRegisterWorkerTracks(std::size_t workerCount);
 
-    std::unique_ptr<perfetto::TracingSession> FreyrStartTracingSession();
-    void FreyrStopTracingSession(perfetto::TracingSession& session);
+    FR_API std::unique_ptr<perfetto::TracingSession> FreyrStartTracingSession();
+    FR_API void FreyrStopTracingSession(perfetto::TracingSession& session);
 } // namespace FREYR_NAMESPACE
 
     #ifndef FREYR_CONCAT

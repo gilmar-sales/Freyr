@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Containers/Archetype.hpp"
 #include "Freyr/Containers/PagedArray.hpp"
 #include "Freyr/Core/ArchetypeMatchIndex.hpp"
@@ -31,7 +33,7 @@ namespace FREYR_NAMESPACE
         ArchetypeChunk* archetypeChunk;
     };
 
-    class ComponentManager
+    class FR_API ComponentManager
     {
       public:
         explicit ComponentManager(const skr::Arc<skr::ServiceProvider>& serviceProvider) :

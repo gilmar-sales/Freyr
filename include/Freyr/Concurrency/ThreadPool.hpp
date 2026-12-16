@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include <Skirnir/Skirnir.hpp>
 
 #include "Freyr/Concurrency/UnboundedMPMCQueue.hpp"
@@ -10,7 +12,7 @@ namespace FREYR_NAMESPACE
     using Task      = fr::function<void()>;
     using TaskQueue = rigtorp::UnboundedMPMCQueue<Task>;
 
-    class ThreadPool
+    class FR_API ThreadPool
     {
         enum class State : unsigned
         {
@@ -21,8 +23,7 @@ namespace FREYR_NAMESPACE
             Idle
         };
 
-        static constexpr std::uint32_t LCG_MULTIPLIER = 1103515245u;
-        static constexpr std::uint32_t LCG_INCREMENT  = 12345u;
+        [[nodiscard]] static std::uint32_t NextQueueSeed();
 
       public:
         ThreadPool(const skr::Arc<FreyrOptions>&            freyrOptions,
@@ -34,16 +35,13 @@ namespace FREYR_NAMESPACE
             Resize(freyrOptions->ThreadCount);
         }
 
-        static thread_local size_t        ThreadId;
-        static thread_local std::uint32_t mQueueLcgState;
 
         ~ThreadPool();
 
         void AddTask(auto&& func)
         {
             mTaskCounter->AddTasks(1);
-            mQueueLcgState       = mQueueLcgState * LCG_MULTIPLIER + LCG_INCREMENT;
-            const auto nextQueue = mQueueLcgState % mWorkerQueues.size();
+            const auto nextQueue = NextQueueSeed() % mWorkerQueues.size();
             mWorkerQueues[nextQueue]->push(std::forward<decltype(func)>(func));
         }
 

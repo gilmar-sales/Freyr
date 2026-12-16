@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Base/Event.hpp"
 #include "Freyr/Concurrency/RwLock.hpp"
 
@@ -160,7 +162,7 @@ namespace FREYR_NAMESPACE
         }
     };
 
-    class EventManager
+    class FR_API EventManager
     {
 
       public:

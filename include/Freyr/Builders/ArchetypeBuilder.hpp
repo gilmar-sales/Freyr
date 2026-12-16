@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Containers/Archetype.hpp"
 #include "Freyr/Core/EntityManager.hpp"
 
@@ -14,7 +16,7 @@ namespace FREYR_NAMESPACE
      * Allows registration of components and entity creation with optional per-entity callbacks.
      * Use Registry::CreateArchetypeBuilder() to instantiate.
      */
-    class ArchetypeBuilder
+    class FR_API ArchetypeBuilder
     {
       public:
         /**

@@ -12,6 +12,7 @@ _deps
 
 out/
 cmake-build-*/
+build-*/
 build/
 .vscode/
 .vs/

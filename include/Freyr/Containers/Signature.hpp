@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Freyr/Export.hpp"
+
 #include "Freyr/Base/Component.hpp"
 
 #include <bit>
@@ -7,7 +9,7 @@
 
 namespace FREYR_NAMESPACE
 {
-    class Signature
+    class FR_API Signature
     {
         static constexpr size_t BITSET_SIZE  = 128;
         static constexpr size_t BITSET_MASK  = BITSET_SIZE - 1;

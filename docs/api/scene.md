@@ -363,7 +363,6 @@ class MyApp : public skr::IApplication {
 graph TB
     START(["Registry::Update(dt)"])
     FLUSH["1. EventManager::Flush()<br/>Merge pending listeners<br/>Clean expired handles"]
-    TICK["2. ComponentManager::AdvanceTick()"]
     WORKERS["3. ThreadPool::StartWorkers()"]
     ACCUM["4. SystemManager::Accumulate(dt)<br/>Track elapsed time per pipeline"]
     PRE["5. PreUpdate phase<br/>Systems::PreUpdate(dt)"]
@@ -372,10 +371,10 @@ graph TB
     UPD_WAIT["WaitForAllTasks() + FlushComponentSync()<br/>+ ExecutePendingMutations() + DestroyEntities()"]
     POST["7. PostUpdate phase<br/>Systems::PostUpdate(dt)"]
     POST_WAIT["WaitForAllTasks() + FlushComponentSync()<br/>+ ExecutePendingMutations() + DestroyEntities()"]
-    OBS["8. ThreadPool::StopWorkers() + ObserverManager::Flush()"]
+    OBS["6. ThreadPool::StopWorkers()"]
     FINISH(["End"])
 
-    START --> FLUSH --> TICK --> WORKERS --> ACCUM --> PRE --> PRE_WAIT --> UPD --> UPD_WAIT --> POST --> POST_WAIT --> OBS --> FINISH
+    START --> FLUSH --> WORKERS --> ACCUM --> PRE --> PRE_WAIT --> UPD --> UPD_WAIT --> POST --> POST_WAIT --> OBS --> FINISH
 ```
 
 ---
@@ -384,7 +383,7 @@ graph TB
 
 Flushes hierarchy component sync + pending structural mutations, starts workers, runs all
 enqueued chunk tasks (`EachAsync`, `ForEachChunkAsync`), flushes the mutation aggregator,
-waits for completion, then flushes observers. Stops workers again if they were not running.
+waits for completion. Stops workers again if they were not running.
 
 **Signature:** `void ExecuteTasks()`
 

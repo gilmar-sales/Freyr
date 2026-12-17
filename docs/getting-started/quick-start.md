@@ -179,7 +179,6 @@ Each frame, the following happens:
 ```text
 Registry::Update(dt)
 ├─ Flush()                     → merge pending event listeners
-├─ AdvanceTick()               → advance change-detection clock
 ├─ StartWorkers()
 ├─ PreUpdate(dt)               → all systems: PreUpdate
 │  ├─ WaitForAllTasks()

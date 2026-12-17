@@ -48,7 +48,7 @@ Headers live in `include/Freyr/`, implementations in `src/`, and tests mirror th
 | `Builders/` | `ArchetypeBuilder`, `PipelineBuilder`, `FreyrOptionsBuilder` |
 | `Concurrency/` | `ThreadPool`, `RwLock`, `TaskCounter`, `Processor`, MPMC queues |
 | `Containers/` | `Archetype`, `ArchetypeChunk`, `ChunkView`, `ComponentArray`, `SparseSet`, `Signature` |
-| `Core/` | Registry facade, managers (entity, component, system, event, observer, resource), `World`, `FreyrExtension` |
+| `Core/` | Registry facade, managers (entity, component, system, event, resource), `World`, `FreyrExtension` |
 | `Diagnostics/` | `Assertions`, Perfetto `Profiling` |
 | `Hierarchy/` | Parent/child side table, propagation policies, work queues |
 | `Meta/` | Static reflection helpers for callables and iteration |
@@ -75,20 +75,20 @@ Headers live in `include/Freyr/`, implementations in `src/`, and tests mirror th
 
 ## Architecture
 
-- **Registry** — central facade over EntityManager, ComponentManager, SystemManager, EventManager, HierarchyManager, ResourceManager, ObserverManager and ThreadPool. Entry point: `include/Freyr/Freyr.hpp`
+- **Registry** — central facade over EntityManager, ComponentManager, SystemManager, EventManager, HierarchyManager, ResourceManager and ThreadPool. Entry point: `include/Freyr/Freyr.hpp`
 - **Archetype** — group of entities sharing the same component set, divided into fixed-size **chunks**
 - **Chunk** — unit of parallel work distribution; iteration happens per chunk
 - **Dependency injection** — Freyr runs as a Skirnir extension: `skr::ApplicationBuilder().AddExtension<fr::FreyrExtension>(...)`. Managers are DI singletons; `Archetype`, `Query` and `Mutation` are transients (`FreyrExtension::ConfigureServices`). `fr::World::Create(configure)` (`Core/World.hpp`) wraps this for standalone or multiple independent registries.
 - **Hierarchy** (`include/Freyr/Hierarchy/`) — non-fragmenting parent/child via `ChildOf` plus a side table in `HierarchyManager`; destroying a parent cascades to children. Transform propagation is policy-based (`Hierarchy/Policies/`, e.g. `Mat4TransformPolicy`), enabled with `WithHierarchyPropagation<Policy>()`. See `docs/concepts/hierarchy.md`.
-- **Resources** (`Core/ResourceManager.hpp`), **Prefabs**, **Worlds**, **Serialization** (`Serialization/Snapshot`), **Change detection** — each has a concept page under `docs/concepts/`.
+- **Resources** (`Core/ResourceManager.hpp`), **Prefabs**, **Worlds**, **Serialization** (`Serialization/Snapshot`). Each has a concept page under `docs/concepts/`.
 - **Profiling** — `FREYR_TRACE_BEGIN/END` macros (`Diagnostics/Profiling.hpp`) compile to no-ops unless `FREYR_PROFILING=ON`.
 
 ### Frame Update Order (`Registry::Update`, `src/Core/Registry.cpp`)
 
-1. Flush `EventManager` (merge pending listeners), advance the component change-detection tick, start worker threads.
+1. Flush `EventManager` (merge pending listeners), start worker threads.
 2. `SystemManager::Accumulate(dt)` decides which pipelines are ready based on their `WithRate` (Hz; `0` = every frame).
 3. For each of `PreUpdate`, `Update`, `PostUpdate`: run the phase on ready pipelines → wait for all thread-pool tasks → flush hierarchy component sync → apply pending mutations (`ComponentManager::ExecutePendingMutations`) → process deferred destroys (hierarchy expands the destroy set to descendants first).
-4. Stop workers, flush observers.
+4. Stop workers.
 
 Consequences: structural changes (add/remove component, destroy) made during a phase become visible only at the end of that phase. `EachAsync` work is not complete until the phase's `WaitForAllTasks`; outside `Update`, call `registry->ExecuteTasks()`.
 

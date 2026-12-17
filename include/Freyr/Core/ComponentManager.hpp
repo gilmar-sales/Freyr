@@ -5,11 +5,9 @@
 #include "Freyr/Containers/Archetype.hpp"
 #include "Freyr/Containers/PagedArray.hpp"
 #include "Freyr/Core/ArchetypeMatchIndex.hpp"
-#include "Freyr/Core/ComponentTicks.hpp"
 #include "Freyr/Serialization/SnapshotCodec.hpp"
 #include "Freyr/Core/EntityManager.hpp"
 #include "Freyr/Query/Filter.hpp"
-#include "Freyr/Core/ObserverManager.hpp"
 #include "Freyr/Diagnostics/Profiling.hpp"
 #include "Freyr/Serialization/EntityRemapper.hpp"
 
@@ -48,43 +46,6 @@ namespace FREYR_NAMESPACE
             mArchetypesBySignature.clear();
             mArchetypes.clear();
         }
-
-        void AdvanceTick()
-        {
-            ++mCurrentTick;
-            mRemovedQueryable.swap(mRemovedPending);
-            mRemovedPending.clear();
-        }
-
-        [[nodiscard]] Tick CurrentTick() const { return mCurrentTick; }
-
-        void RecordRemoved(ComponentId componentId, EntityHandle handle)
-        {
-            mRemovedPending.push_back({componentId, handle});
-        }
-
-        [[nodiscard]] std::size_t CountRemoved(ComponentId componentId) const
-        {
-            std::size_t count = 0;
-            for (const auto& entry : mRemovedQueryable)
-            {
-                if (entry.first == componentId)
-                    ++count;
-            }
-            return count;
-        }
-
-        template <typename TFunc>
-        void ForEachRemoved(ComponentId componentId, TFunc&& func) const
-        {
-            for (const auto& entry : mRemovedQueryable)
-            {
-                if (entry.first == componentId)
-                    func(entry.second);
-            }
-        }
-
-        void BindObserverManager(ObserverManager* observers) { mObserverManager = observers; }
 
         void BindEntityManager(const skr::Arc<EntityManager>& entityManager)
         {
@@ -251,19 +212,15 @@ namespace FREYR_NAMESPACE
             EnqueueMutation(
                 [this, entity, ... components = std::move(components),
                  callback = std::forward<TFunc>(callback)]() mutable {
-                    const auto tick = mCurrentTick;
                     CreateOrUpdateEntityIndexWith<Ts...>(
                         entity,
                         [entity, ... components = std::move(components),
-                         callback = std::move(callback), tick, this](
+                         callback = std::move(callback), this](
                             EntityIndex& entityIndex) mutable {
                             auto& [actualArchetype, actualChunk] = entityIndex;
                             actualChunk->ApplyComponents<Ts...>(entity,
                                                                 std::move(components)...,
                                                                 std::move(callback));
-                            actualChunk->MarkComponentsAdded<Ts...>(entity, tick);
-                            if (mObserverManager)
-                                (mObserverManager->QueueAdd(GetComponentId<Ts>(), entity), ...);
                         });
                 });
         }
@@ -333,20 +290,6 @@ namespace FREYR_NAMESPACE
             auto& entityIndex        = GetEntityIndex(entity);
             auto& [archetype, chunk] = entityIndex;
 
-            if (archetype != nullptr)
-            {
-                const EntityHandle handle =
-                    mEntityManager ? mEntityManager->HandleOf(entity)
-                                   : EntityHandle {.entity = entity, .generation = 0};
-                archetype->ForEachComponent(
-                    [&](ComponentId componentId, std::string_view)
-                    {
-                        RecordRemoved(componentId, handle);
-                        if (mObserverManager)
-                            mObserverManager->QueueRemove(componentId, handle);
-                    });
-            }
-
             if (chunk)
             {
                 auto* chunkPtr = chunk;
@@ -379,14 +322,6 @@ namespace FREYR_NAMESPACE
             destIndex.archetypeChunk = destChunk;
 
             sourceIndex.archetypeChunk->CopyEntity(source, clone, destChunk);
-            destChunk->MarkAllAdded(clone, mCurrentTick);
-
-            if (mObserverManager)
-            {
-                archetype->ForEachComponent([&](ComponentId componentId, std::string_view) {
-                    mObserverManager->QueueAdd(componentId, clone);
-                });
-            }
 
             return clone;
         }
@@ -586,15 +521,11 @@ namespace FREYR_NAMESPACE
         template <typename T>
         void AddComponentNow(const Entity entity, T component)
         {
-            const auto tick = mCurrentTick;
             CreateOrUpdateEntityIndexWith<T>(
                 entity,
-                [entity, component = std::move(component), tick, this](EntityIndex& entityIndex) mutable {
+                [entity, component = std::move(component), this](EntityIndex& entityIndex) mutable {
                     auto& [actualArchetype, actualChunk] = entityIndex;
                     actualChunk->ApplyComponents<T>(entity, std::move(component), [](auto, auto&) {});
-                    actualChunk->MarkComponentAdded<T>(entity, tick);
-                    if (mObserverManager)
-                        mObserverManager->QueueAdd(GetComponentId<T>(), entity);
                 });
         }
 
@@ -609,52 +540,29 @@ namespace FREYR_NAMESPACE
                 return;
             }
             chunk->GetComponent<T>(entity) = std::move(component);
-            chunk->MarkComponentChanged<T>(entity, mCurrentTick);
         }
 
         template <typename... Ts>
         void AddComponentsNow(const Entity entity, Ts... components)
         {
-            const auto tick = mCurrentTick;
             CreateOrUpdateEntityIndexWith<Ts...>(
                 entity,
-                [entity, ... components = std::move(components), tick, this](EntityIndex& entityIndex) mutable {
+                [entity, ... components = std::move(components), this](EntityIndex& entityIndex) mutable {
                     auto& [actualArchetype, actualChunk] = entityIndex;
                     actualChunk->ApplyComponents<Ts...>(entity, std::move(components)..., [](Entity, Ts&...) {
                     });
-                    actualChunk->MarkComponentsAdded<Ts...>(entity, tick);
-                    if (mObserverManager)
-                        (mObserverManager->QueueAdd(GetComponentId<Ts>(), entity), ...);
                 });
         }
 
         template <typename T>
         void RemoveComponentNow(const Entity entity)
         {
-            if (HasComponent<T>(entity))
-            {
-                const EntityHandle handle =
-                    mEntityManager ? mEntityManager->HandleOf(entity)
-                                   : EntityHandle {.entity = entity, .generation = 0};
-                RecordRemoved(GetComponentId<T>(), handle);
-                if (mObserverManager)
-                    mObserverManager->QueueRemove(GetComponentId<T>(), handle);
-            }
             CreateOrUpdateEntityIndexWith<Remove<T>>(entity, [&](EntityIndex&) {});
         }
 
         template <typename... Ts>
         void RemoveComponentsNow(const Entity entity)
         {
-            if (HasComponents<Ts...>(entity))
-            {
-                const EntityHandle handle =
-                    mEntityManager ? mEntityManager->HandleOf(entity)
-                                   : EntityHandle {.entity = entity, .generation = 0};
-                (RecordRemoved(GetComponentId<Ts>(), handle), ...);
-                if (mObserverManager)
-                    (mObserverManager->QueueRemove(GetComponentId<Ts>(), handle), ...);
-            }
             CreateOrUpdateEntityIndexWith<Remove<Ts>...>(entity, [&](EntityIndex&) {});
         }
 
@@ -769,11 +677,7 @@ namespace FREYR_NAMESPACE
         TaskQueue                                                         mPendingMutations;
         std::unordered_map<ComponentId, SnapshotCodec>                    mSnapshotCodecs;
         std::unordered_map<std::string, ComponentId>                      mSnapshotCodecsByName;
-        Tick                                                              mCurrentTick = 1;
-        ObserverManager*                                                  mObserverManager = nullptr;
         skr::Arc<EntityManager>                                           mEntityManager;
-        std::vector<std::pair<ComponentId, EntityHandle>>                 mRemovedPending;
-        std::vector<std::pair<ComponentId, EntityHandle>>                 mRemovedQueryable;
     };
 } // namespace FREYR_NAMESPACE
 

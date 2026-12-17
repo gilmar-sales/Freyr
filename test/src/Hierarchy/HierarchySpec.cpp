@@ -219,27 +219,7 @@ TEST_P(HierarchySpec, RootsWithChildrenShouldTrackReparentingAndDestroy)
     EXPECT_TRUE(hierarchy->RootsWithChildren().empty());
 }
 
-TEST_P(HierarchySpec, FirstParentShouldReportChildOfAndParentDepthAsAdded)
-{
-    const auto parent = mRegistry->CreateEntity();
-    const auto child  = mRegistry->CreateEntity();
-    mRegistry->ExecuteTasks();
-    mRegistry->Update(0.016f);
-
-    std::vector<fr::Entity> added;
-    mRegistry->ObserveAdd<fr::ChildOf>([&](fr::Entity e) { added.push_back(e); });
-
-    ASSERT_TRUE(mRegistry->SetParent(child, parent));
-    mRegistry->FlushHierarchyComponents();
-    mRegistry->ExecuteTasks();
-
-    EXPECT_EQ(mRegistry->CreateQuery()->Added<fr::ChildOf>().Count<fr::ChildOf>(), 1u);
-    EXPECT_EQ(mRegistry->CreateQuery()->Added<fr::ParentDepth>().Count<fr::ParentDepth>(), 1u);
-    ASSERT_EQ(added.size(), 1u);
-    EXPECT_EQ(added[0], child);
-}
-
-TEST_P(HierarchySpec, ReparentingShouldReportChildOfAsChangedNotAdded)
+TEST_P(HierarchySpec, ReparentingShouldUpdateChildOfParent)
 {
     const auto first  = mRegistry->CreateEntity();
     const auto second = mRegistry->CreateEntity();
@@ -247,9 +227,6 @@ TEST_P(HierarchySpec, ReparentingShouldReportChildOfAsChangedNotAdded)
     ASSERT_TRUE(mRegistry->SetParent(child, first));
     mRegistry->ExecuteTasks();
     mRegistry->Update(0.016f);
-
-    std::vector<fr::Entity> added;
-    mRegistry->ObserveAdd<fr::ChildOf>([&](fr::Entity e) { added.push_back(e); });
 
     ASSERT_TRUE(mRegistry->SetParent(child, second));
     mRegistry->FlushHierarchyComponents();
@@ -259,31 +236,9 @@ TEST_P(HierarchySpec, ReparentingShouldReportChildOfAsChangedNotAdded)
     ASSERT_TRUE(mRegistry->TryGetComponents<fr::ChildOf>(
         child, [&](fr::ChildOf& childOf) { parent = childOf.parent; }));
     EXPECT_EQ(parent.entity, second);
-    EXPECT_EQ(mRegistry->CreateQuery()->Changed<fr::ChildOf>().Count<fr::ChildOf>(), 1u);
-    EXPECT_EQ(mRegistry->CreateQuery()->Added<fr::ChildOf>().Count<fr::ChildOf>(), 0u);
-    EXPECT_TRUE(added.empty());
 }
 
-TEST_P(HierarchySpec, ReparentingAtSameDepthShouldNotTouchParentDepth)
-{
-    const auto first  = mRegistry->CreateEntity();
-    const auto second = mRegistry->CreateEntity();
-    const auto child  = mRegistry->CreateEntity();
-    const auto leaf   = mRegistry->CreateEntity();
-    ASSERT_TRUE(mRegistry->SetParent(child, first));
-    ASSERT_TRUE(mRegistry->SetParent(leaf, child));
-    mRegistry->ExecuteTasks();
-    mRegistry->Update(0.016f);
-
-    ASSERT_TRUE(mRegistry->SetParent(child, second));
-    mRegistry->FlushHierarchyComponents();
-    mRegistry->ExecuteTasks();
-
-    EXPECT_EQ(mRegistry->CreateQuery()->Changed<fr::ParentDepth>().Count<fr::ParentDepth>(), 0u);
-    EXPECT_EQ(mRegistry->CreateQuery()->Changed<fr::ChildOf>().Count<fr::ChildOf>(), 1u);
-}
-
-TEST_P(HierarchySpec, ReparentingToDeeperParentShouldReportSubtreeParentDepthAsChanged)
+TEST_P(HierarchySpec, ReparentingToDeeperParentShouldUpdateSubtreeParentDepth)
 {
     const auto root   = mRegistry->CreateEntity();
     const auto middle = mRegistry->CreateEntity();
@@ -307,8 +262,6 @@ TEST_P(HierarchySpec, ReparentingToDeeperParentShouldReportSubtreeParentDepthAsC
         leaf, [&](fr::ParentDepth& depth) { leafDepth = depth.depth; }));
     EXPECT_EQ(childDepth, 2u);
     EXPECT_EQ(leafDepth, 3u);
-    EXPECT_EQ(mRegistry->CreateQuery()->Changed<fr::ParentDepth>().Count<fr::ParentDepth>(), 2u);
-    EXPECT_EQ(mRegistry->CreateQuery()->Added<fr::ParentDepth>().Count<fr::ParentDepth>(), 0u);
 }
 
 // ── ForEachRoot ───────────────────────────────────────────────────────────────

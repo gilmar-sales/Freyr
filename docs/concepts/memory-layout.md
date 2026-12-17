@@ -41,7 +41,6 @@ graph TB
         direction TB
         POS["ComponentArray&lt;Position&gt;<br/>[p0, p1, p2, ..., p511]<br/>← 512 × sizeof(Position) contiguous"]
         VEL["ComponentArray&lt;Velocity&gt;<br/>[v0, v1, v2, ..., v511]<br/>← 512 × sizeof(Velocity) contiguous"]
-        TICK["Parallel tick columns<br/>ComponentTicks per component<br/>← addedTick / changedTick, outside hot data"]
         ENT["LocalSparseSet&lt;Entity&gt;<br/>[e0, e1, e2, ..., e511]<br/>← entity IDs, dense storage"]
     end
 
@@ -54,8 +53,7 @@ graph TB
 A single `ArchetypeChunk` owns:
 
 - **One `ComponentArray<T>` per registered component type** — `std::vector<T>` contiguous storage,
-  pre-sized to the chunk capacity, plus a parallel `std::vector<ComponentTicks>` column so
-  change-detection ticks never share cache lines with hot component data
+  pre-sized to the chunk capacity
 - **A `LocalSparseSet<Entity>`** — entity IDs in a dense array sharing the chunk's index space
   (index `i` is the same entity in every column; the unlocked variant is used because a chunk is
   drained by at most one worker at a time)
@@ -207,7 +205,7 @@ When a component is added to or removed from an entity, `ComponentManager` queue
 3. **Reserve a slot** in the target chunk via `AddEntity` and publish the new
    `(archetype, chunk)` index immediately
 4. **Copy shared columns synchronously** with `MoveData` (swap-remove from the old chunk)
-5. **Apply the requested writes** (new component values, `Added` ticks, observer hooks) inline
+5. **Apply the requested writes** (new component values) inline
 
 ```cpp
 // Simplified: migration runs synchronously inside ExecutePendingMutations()

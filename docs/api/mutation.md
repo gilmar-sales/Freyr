@@ -80,19 +80,6 @@ Removes `Disabled` / `Prefab` from the exclusion filter.
 
 **Signatures:** `Mutation& IncludingDisabled();` / `Mutation& IncludingPrefabs();`
 
-### `Changed<Ts...>` / `Added<Ts...>` / `Removed<Ts...>`
-
-Restricts matches by per-component change ticks. `Each` / `EachAsync` mark the
-iterated components as changed at the current tick after running the callback.
-
-**Signatures:**
-```cpp
-template <typename... Ts> requires(IsComponent<Ts> and ...) Mutation& Changed();
-template <typename... Ts> requires(IsComponent<Ts> and ...) Mutation& Added();
-template <typename... Ts> requires(IsComponent<Ts> and ...) Mutation& Removed();
-```
-
----
 
 ## Terminal operations
 

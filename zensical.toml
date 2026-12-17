@@ -20,7 +20,6 @@ nav = [
     { "Memory Layout" = "concepts/memory-layout.md" },
     { "Hierarchy" = "concepts/hierarchy.md" },
     { "Serialization" = "concepts/serialization.md" },
-    { "Change Detection" = "concepts/change-detection.md" },
     { "Resources" = "concepts/resources.md" },
     { "Prefabs" = "concepts/prefabs.md" },
     { "Worlds" = "concepts/worlds.md" },

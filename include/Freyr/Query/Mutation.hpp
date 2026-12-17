@@ -28,8 +28,6 @@ namespace FREYR_NAMESPACE
         std::size_t                          bindingSize = 0;
         void (*bind)(ArchetypeChunk&, void*, void*)      = nullptr;
         void (*applyBound)(void*, std::size_t)           = nullptr;
-        void (*markChanged)(ArchetypeChunk&, Tick, std::size_t) = nullptr;
-        Tick changeTick                                     = 0;
     };
 
     class FR_API Mutation
@@ -79,30 +77,6 @@ namespace FREYR_NAMESPACE
             return *this;
         }
 
-        template <typename... Ts>
-            requires(IsComponent<Ts> and ...)
-        Mutation& Changed()
-        {
-            mFilter.Changed<Ts...>();
-            return *this;
-        }
-
-        template <typename... Ts>
-            requires(IsComponent<Ts> and ...)
-        Mutation& Added()
-        {
-            mFilter.Added<Ts...>();
-            return *this;
-        }
-
-        template <typename... Ts>
-            requires(IsComponent<Ts> and ...)
-        Mutation& Removed()
-        {
-            mFilter.Removed<Ts...>();
-            return *this;
-        }
-
         /**
          * @brief Iterates over matching entities, deducing component types from the callable.
          *
@@ -136,13 +110,11 @@ namespace FREYR_NAMESPACE
         {
             All<Ts...>();
             auto label = mLabel.empty() ? std::string(refl::type_name<std::decay_t<F>>()) : mLabel;
-            const auto tick = mComponentManager->CurrentTick();
-            mAction         = [action = std::forward<F>(action), label = std::move(label),
-                       tick](ArchetypeChunk& chunk) {
+            mAction    = [action = std::forward<F>(action), label = std::move(label)](
+                             ArchetypeChunk& chunk) {
+                if (chunk.Count() == 0)
+                    return;
                 chunk.ForEach<Ts...>(label.c_str(), action);
-                const auto count = chunk.Count();
-                for (std::size_t i = 0; i < count; ++i)
-                    chunk.MarkComponentsChanged<Ts...>(chunk.GetEntityAt(i), tick);
             };
 
             Run();
@@ -162,7 +134,6 @@ namespace FREYR_NAMESPACE
             using ActionType = std::decay_t<F>;
             auto actionCopy  = ActionType(std::forward<F>(action));
             auto label = mLabel.empty() ? std::string(refl::type_name<std::decay_t<F>>()) : mLabel;
-            const auto tick = mComponentManager->CurrentTick();
 
             struct ActionState
             {
@@ -182,7 +153,7 @@ namespace FREYR_NAMESPACE
                 .filter = mFilter,
                 .label  = std::move(label),
                 .run =
-                    [actionCopy, tick](ArchetypeChunk& chunk) {
+                    [actionCopy](ArchetypeChunk& chunk) {
                         const auto count = chunk.Count();
                         if (count == 0)
                             return;
@@ -197,7 +168,6 @@ namespace FREYR_NAMESPACE
                                 entities[index],
                                 index,
                                 components);
-                            chunk.MarkComponentsChanged<Ts...>(entities[index], tick);
                         }
                     },
                 .actionState = actionState,
@@ -219,11 +189,6 @@ namespace FREYR_NAMESPACE
                             index,
                             binding->components);
                     },
-                .markChanged =
-                    [](ArchetypeChunk& chunk, Tick tick, std::size_t index) {
-                        chunk.MarkComponentsChanged<Ts...>(chunk.GetEntityAt(index), tick);
-                    },
-                .changeTick = tick,
             });
 
             return *this;

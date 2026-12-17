@@ -77,7 +77,6 @@ graph TB
             EVM["EventManager<br/>- Publisher map<br/>- Pending listener queues"]
             HM["HierarchyManager<br/>- Parent/children side-table<br/>- ParentDepth buckets"]
             RM["ResourceManager<br/>- Type-keyed singletons"]
-            OM["ObserverManager<br/>- Queued add/remove hooks"]
         end
 
         subgraph Exec["Execution"]
@@ -112,20 +111,17 @@ Registry::Update(dt)
 │      Merge pending subscribers into active lists
 │      Clear expired listener handles
 │
-├─ 2. ComponentManager::AdvanceTick()
-│      Bump CurrentTick; publish the pending removed-buffer as queryable
-│
-├─ 3. ThreadPool::StartWorkers()
+├─ 2. ThreadPool::StartWorkers()
 │      Signal workers to begin pulling tasks
 │
-├─ 4. SystemManager::Accumulate(dt)
+├─ 3. SystemManager::Accumulate(dt)
 │      For each enabled Pipeline:
 │        rate <= 0 → ready every frame
 │        rate > 0  → accumulator += dt; ready when accumulator >= interval (1/rate),
 │                     then accumulator -= interval (no catch-up burst when re-enabled:
 │                     disabling a pipeline clears its accumulator)
 │
-├─ 5. SystemManager::PreUpdate(dt)     ← same shape for Update / PostUpdate
+├─ 4. SystemManager::PreUpdate(dt)     ← same shape for Update / PostUpdate
 │      For each ready pipeline (fixed-rate pipelines receive the interval as dt):
 │        For each system in pipeline (skipping RunIf-filtered systems):
 │          system->PreUpdate(dt)  ← systems call Mutation::Each (sync) / EachAsync (scheduled)
@@ -138,16 +134,15 @@ Registry::Update(dt)
 │      Registry::DestroyEntities()      ← cascade-expand, enqueue chunk removes,
 │                                          drain, recycle IDs
 │
-├─ 6. SystemManager::Update(dt)        ← same phase epilogue as (5)
+├─ 5. SystemManager::Update(dt)        ← same phase epilogue as (5)
 │
-└─ 7. SystemManager::PostUpdate(dt)    ← same phase epilogue as (5)
+└─ 6. SystemManager::PostUpdate(dt)    ← same phase epilogue as (5)
        ThreadPool::StopWorkers()
-       ObserverManager::Flush()
 ```
 
 `ExecuteTasks()` (for use outside `Update`) runs the same epilogue once:
 `FlushComponentSync` → `ExecutePendingMutations` → `DestroyEntities` (enqueue chunk removes) →
-chunk `StartTasks` + drain → `MutationAggregator::Flush` + drain → `ObserverManager::Flush`.
+chunk `StartTasks` + drain → `MutationAggregator::Flush` + drain.
 
 ---
 
@@ -230,7 +225,7 @@ flowchart TD
 enqueue a closure in `mPendingMutations`. When `ExecutePendingMutations()` runs (phase epilogue
 or `ExecuteTasks()`), the entity index is updated to the new `(archetype, chunk)` pair and
 `MoveData` copies shared columns to the target chunk inline; the write callback (new component
-values, `Added` ticks, observer hooks) runs in the same closure. Only the *removal* cases
+values) runs in the same closure. Only the *removal* cases
 (`ClearEmptyEntity`, `EntityDestroyed`) enqueue the unregister on the chunk task queue, so callers
 must still go through `ExecuteTasks()` (or an update phase) before reading migrated components.
 
@@ -275,7 +270,7 @@ graph TB
 | **Purpose** | Read / collect matching entities | Write / transform components in place |
 | **When it runs** | Immediately on the calling thread | `Each` runs synchronously now; `EachAsync` is scheduled and runs on `Flush()` (end of each system phase, or `ExecuteTasks`) |
 | **Terminal ops** | `Count`, `Map`, `Transform`, `Reduce`, `First`, `EntitiesWith`, `Iterate`, `ForEachChunk[_Async]` | `Each`, `EachAsync` |
-| **Side effects** | None (const iteration) | Mutates component storage and bumps `changedTick` |
+| **Side effects** | None (const iteration) | Mutates component storage and marks the chunk column changed |
 | **Parallelism** | Single-threaded scan, except `ForEachChunkAsync` which enqueues one task per chunk | `EachAsync` dispatches per-chunk tasks via `MutationAggregator` (fused into one pass per chunk) |
 | **Typical use** | UI picking, debug overlays, one-off lookups | Systems that modify component data each frame |
 
@@ -284,12 +279,6 @@ graph TB
     - Callbacks must not throw — behaviour is undefined in parallel execution.
     - Never read another entity's components from an `EachAsync` callback; use `Each` when a
       callback reads other entities.
-
-!!! note "Change filters"
-    `Changed<T>` / `Added<T>` are honoured by `Query::Count` and `Query::Transform` only.
-    `Map`, `Reduce`, `Iterate`, `EntitiesWith`, `First`, `FindUnique`, `ForEachChunk[_Async]`
-    and both `Mutation` terminals iterate the full include/exclude match. See
-    [Change detection](change-detection.md).
 
 **Rule of thumb:** use `Query` when you need answers or snapshots; use `Mutation` (usually
 `EachAsync` inside systems) when you need to change world state. Avoid storing `Query`/`Mutation`

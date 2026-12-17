@@ -7,7 +7,6 @@ Patterns actually used in the codebase, with where they live. Follow them when e
 ### Storage layout (archetype → chunk → SoA columns)
 - **Archetype** (`Containers/Archetype.hpp`) = unique component `Signature`. Owns a list of fixed-capacity **chunks** (`FreyrOptions::ArchetypeChunkCapacity`, default 512).
 - **ArchetypeChunk** (`Containers/ArchetypeChunk.hpp`) = Structure-of-Arrays: one `ComponentArray<T>` (a `std::vector<T>` pre-sized to chunk capacity) per component type + a `LocalSparseSet<Entity>` whose dense array shares the same index space as every column. Index `i` is the same entity in all columns.
-- **Change-detection ticks are a parallel column** (`std::vector<ComponentTicks>` next to `std::vector<T>` in `ComponentArray`), not a field inside the component — keeps hot component data compact.
 - **Iteration hoists column base pointers** once per chunk (`std::make_tuple(&GetComponent<Ts>(0)...)`) and then walks `index` linearly (`meta::invoke_at_component_pointers`). New iteration paths must do the same, never per-entity `GetComponent` lookups.
 - **Spans/views over columns**: `ChunkView` / `GetComponentSpan<T>()` / `GetEntitiesSpan()` expose raw contiguous data for batch/SIMD-friendly processing.
 
@@ -40,7 +39,7 @@ Patterns actually used in the codebase, with where they live. Follow them when e
 - **Chunk = unit of parallel work.** Each chunk owns a private `UnboundedMPMCQueue<Task>`; `StartTasks` uses a CAS on `mLocalTaskCounter` so **at most one worker drains a chunk at a time** → tasks on the same chunk are serialized, different chunks run in parallel. This is why structural ops (`RemoveEntity`, `MoveData`) are enqueued on the chunk rather than executed inline.
 - **Work-stealing thread pool** (`ThreadPool`): one queue per worker; producers pick a queue with a thread-local LCG; idle workers spin over rotated sibling queues with `Processor::Pause()` (x86 `PAUSE` / ARM `YIELD`) before yielding, then park on a condition variable when the pool is `Idle`. Pool lifecycle is an explicit state machine (`Empty/Resizing/Spawning/Running/Idle`) driven by CAS.
 - **Completion barrier**: a global `TaskCounter` using C++20 `atomic::wait/notify_all`. `WaitForAllTasks()` is the sync point at the end of every phase.
-- **Deferred structural changes (command-buffer pattern)**: `AddComponent`/`RemoveComponent` push closures into a lock-free `mPendingMutations` queue; `DestroyEntity` inserts into a set. Both are applied between phases (`ExecutePendingMutations`, `DestroyEntities`). Observers (`ObserverManager`) and event-listener subscription (`Publisher::mPendingListeners`) are also queued and merged/flushed at frame boundaries.
+- **Deferred structural changes (command-buffer pattern)**: `AddComponent`/`RemoveComponent` push closures into a lock-free `mPendingMutations` queue; `DestroyEntity` inserts into a set. Both are applied between phases (`ExecutePendingMutations`, `DestroyEntities`). Event-listener subscription (`Publisher::mPendingListeners`) is also queued and merged/flushed at frame boundaries.
 - **Mutation batching / loop fusion** (`MutationAggregator::Flush`): all `EachAsync` calls issued in a phase are grouped by include-signature, matched per archetype, and executed per chunk in **one pass** — for each entity index, every matching mutation is applied (`RunBatchedMutations`), maximizing cache reuse. Type erasure uses function pointers (`bind`, `applyBound`) + placement-new bindings, not virtual calls.
 - **Custom spin `RwLock`** (single atomic, writer bit + reader count) with RAII `ReadGuard`/`WriteGuard`; `SparseSet` is policy-parameterized on sync (`LockedSync` vs `UnlockedSync`/`LocalSparseSet`) so single-owner data pays no locking cost.
 - Hierarchy propagation: `LevelSync` (depth buckets, barrier per level) or `WorkSharing` (Bevy-style: batches of 64 entities pushed to a shared MPMC queue, termination by `published == 0 && busy == 0`).
@@ -49,14 +48,14 @@ Patterns actually used in the codebase, with where they live. Follow them when e
 
 | Pattern | Where |
 |---|---|
-| **Facade** | `Registry` — single entry point over EntityManager, ComponentManager, SystemManager, EventManager, HierarchyManager, ResourceManager, ObserverManager, ThreadPool |
+| **Facade** | `Registry` — single entry point over EntityManager, ComponentManager, SystemManager, EventManager, HierarchyManager, ResourceManager, ThreadPool |
 | **Dependency Injection / Service Locator** | Skirnir `ServiceCollection`/`ServiceProvider`; managers are singletons, `Archetype`/`Query`/`Mutation` are transients (`FreyrExtension::ConfigureServices`) |
-| **Builder (fluent)** | `FreyrExtension`, `FreyrOptionsBuilder`, `PipelineBuilder`, `ArchetypeBuilder`, `Query`/`Mutation` chaining (`WithLabel`, `Excluding`, `Changed`…) |
+| **Builder (fluent)** | `FreyrExtension`, `FreyrOptionsBuilder`, `PipelineBuilder`, `ArchetypeBuilder`, `Query`/`Mutation` chaining (`WithLabel`, `Excluding`…) |
 | **Deferred configuration (Command list)** | `FreyrExtension` stores `std::vector<Action<T>>` lambdas and replays them in `UseServices` after the container is built |
 | **Extension / Plugin** | `FreyrExtension : skr::IExtension`; `WithHierarchyPropagation<P>()` composes components + pipeline + system |
 | **Policy-based design (static Strategy)** | `HierarchyPropagationPolicy` concept (`Local`, `World`, `OnRoot`, `Propagate`, `HasChildrenInterest`) with `Mat4TransformPolicy` / `Affine2DTransformPolicy`; `SparseSet<T, Sync>` |
 | **Type erasure** | `IComponentArray` → `ComponentArray<T>` (`final`); `IPublisher` → `Publisher<TEvent>`; `PendingMutation` function pointers; `SnapshotCodec` function-pointer table; `ResourceManager` via `std::any` |
-| **Observer / Pub-Sub** | `EventManager` (listener lifetime tied to `skr::Arc<ListenerHandle>`; `WeakArc` in the publisher, expired listeners pruned lazily); `ObserverManager` for component add/remove hooks |
+| **Observer / Pub-Sub** | `EventManager` (listener lifetime tied to `skr::Arc<ListenerHandle>`; `WeakArc` in the publisher, expired listeners pruned lazily) |
 | **Template Method (lifecycle hooks)** | `System::PreUpdate/Update/PostUpdate` |
 | **Scheduler with DAG ordering** | `SystemManager::SortPipelineSystems` — Kahn topological sort from `After<T>()`/`Before<T>()`, `RunIf` predicates, per-pipeline fixed-rate accumulator (`WithRate`, disabled pipelines drop their accumulator) |
 | **Factory** | `SystemManager` per-system factories/detachers; `Archetype::RegisterComponent` stores a `ComponentArrayFactory` to add columns to new chunks |

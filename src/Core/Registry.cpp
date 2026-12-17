@@ -18,7 +18,6 @@ namespace FREYR_NAMESPACE
     {
         mHierarchyManager->BindComponentManager(mComponentManager);
         mHierarchyManager->BindEntityManager(mEntityManager);
-        mComponentManager->BindObserverManager(&mObserverManager);
         mComponentManager->BindEntityManager(mEntityManager);
     }
 
@@ -73,8 +72,6 @@ namespace FREYR_NAMESPACE
         {
             mThreadPool->StopWorkers();
         }
-
-        mObserverManager.Flush();
     }
 
     void Registry::BeginProfiling()
@@ -112,7 +109,6 @@ namespace FREYR_NAMESPACE
 #endif // FREYR_PROFILING
         FREYR_TRACE_BEGIN("FREYR", "Frame");
         mEventManager->Flush();
-        mComponentManager->AdvanceTick();
         mThreadPool->StartWorkers();
 
         mSystemManager->Accumulate(deltaTime);
@@ -123,9 +119,6 @@ namespace FREYR_NAMESPACE
         const std::size_t stepCount = mSystemManager->GetFrameStepCount();
         for (std::size_t step = 0; step < stepCount; ++step)
         {
-            if (step > 0)
-                mComponentManager->AdvanceTick();
-
             mSystemManager->PreUpdate(deltaTime, provider, step);
             mThreadPool->WaitForAllTasks();
             mHierarchyManager->FlushComponentSync();
@@ -146,7 +139,6 @@ namespace FREYR_NAMESPACE
         }
 
         mThreadPool->StopWorkers();
-        mObserverManager.Flush();
         FREYR_TRACE_END("FREYR");
     }
 

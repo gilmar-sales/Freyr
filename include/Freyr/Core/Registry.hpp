@@ -8,7 +8,6 @@
 #include "Freyr/Core/EntityManager.hpp"
 #include "Freyr/Core/EventManager.hpp"
 #include "Freyr/Query/MutationAggregator.hpp"
-#include "Freyr/Core/ObserverManager.hpp"
 #include "Freyr/Diagnostics/Profiling.hpp"
 #include "Freyr/Query/Query.hpp"
 #include "Freyr/Core/ResourceManager.hpp"
@@ -187,8 +186,6 @@ namespace FREYR_NAMESPACE
 
         void FlushHierarchyComponents() { mHierarchyManager->FlushComponentSync(); }
 
-        void FlushObservers() { mObserverManager.Flush(); }
-
         [[nodiscard]] Entity GetParent(Entity child) const
         {
             return mHierarchyManager->GetParent(child);
@@ -301,22 +298,6 @@ namespace FREYR_NAMESPACE
         {
             return mResourceManager.Remove<T>();
         }
-
-        template <typename T>
-            requires IsComponent<T>
-        void ObserveAdd(std::function<void(Entity)> callback)
-        {
-            mObserverManager.ObserveAdd<T>(std::move(callback));
-        }
-
-        template <typename T>
-            requires IsComponent<T>
-        void ObserveRemove(std::function<void(EntityHandle)> callback)
-        {
-            mObserverManager.ObserveRemove<T>(std::move(callback));
-        }
-
-        ObserverManager& GetObserverManager() { return mObserverManager; }
 
         /**
          * @brief Registers a component type for late / plugin use.
@@ -719,7 +700,6 @@ namespace FREYR_NAMESPACE
         skr::Arc<MutationAggregator>       mMutationAggregator;
         skr::Arc<HierarchyManager>         mHierarchyManager;
         ResourceManager                    mResourceManager;
-        ObserverManager                    mObserverManager;
 
         SparseSet<Entity> mEntitiesToDestroy;
 

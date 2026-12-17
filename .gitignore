@@ -17,6 +17,7 @@ build/
 .vscode/
 .vs/
 .idea/
+.openidea/
 coverage-report/
 site/
 

@@ -73,3 +73,28 @@ TEST_F(ComponentManagerSpec, RegistryLateRegisterShouldExposeIsRegisteredAndUnre
     ASSERT_TRUE(mRegistry->UnregisterComponent<LateRegisteredPluginComponent>());
     ASSERT_FALSE(mRegistry->IsComponentRegistered<LateRegisteredPluginComponent>());
 }
+
+TEST_F(ComponentManagerSpec, UnregisterComponentShouldDiscardEmptyArchetypesBeforeReregistration)
+{
+    using Plugin = LateRegisteredPluginComponent;
+    mRegistry->RegisterComponent<Plugin>();
+    const auto entity = mRegistry->CreateEntity(Plugin { .value = 7 });
+    mRegistry->ExecuteTasks();
+    mRegistry->RemoveComponent<Plugin>(entity);
+    mRegistry->ExecuteTasks();
+
+    fr::Signature signature;
+    signature.AddComponent(fr::GetComponentId<Plugin>());
+    ASSERT_EQ(mComponentManager->ArchetypesMatchingInclude(signature).size(), 1u);
+    const auto count = mComponentManager->ArchetypeCount();
+
+    ASSERT_TRUE(mRegistry->UnregisterComponent<Plugin>());
+
+    ASSERT_EQ(mComponentManager->ArchetypeCount(), count - 1);
+    ASSERT_TRUE(mComponentManager->ArchetypesMatchingInclude(signature).empty());
+
+    mRegistry->RegisterComponent<Plugin>();
+    mRegistry->AddComponent(entity, Plugin { .value = 42 });
+    mRegistry->ExecuteTasks();
+    ASSERT_EQ(mComponentManager->ArchetypesMatchingInclude(signature).size(), 1u);
+}

@@ -91,6 +91,23 @@ namespace FREYR_NAMESPACE
                 mSnapshotCodecs.erase(it);
             }
 
+            // Empty chunks still own typed arrays and module-local factories. A reloaded
+            // type keeps its id, but may have a different layout. Retire its storage
+            // while the old module is loaded and queries are idle.
+            if (mArchetypesByComponent.contains(componentId))
+            {
+                mMatchIndex = {};
+                mArchetypesByComponent.clear();
+                std::erase_if(mArchetypes, [&](const auto& archetype) {
+                    if (!probe.Match(archetype->GetSignature()))
+                        return false;
+                    mArchetypesBySignature.erase(archetype->GetSignature());
+                    return true;
+                });
+                for (const auto& archetype : mArchetypes)
+                    IndexArchetype(archetype.get());
+            }
+
             mRegisteredComponents.remove(componentId);
             return true;
         }

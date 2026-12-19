@@ -114,10 +114,9 @@ namespace FREYR_NAMESPACE
         mSystemManager->Accumulate(deltaTime);
         const auto provider = mServiceProvider.lock()->CreateServiceScope()->GetServiceProvider();
 
-        // Each step runs Pre/Update/Post for the pipelines that are due at that step. Frame-rate
-        // pipelines only take step 0, so the extra fixed ticks never repeat them.
-        const std::size_t stepCount = mSystemManager->GetFrameStepCount();
-        for (std::size_t step = 0; step < stepCount; ++step)
+        // Each fixed-rate tick runs Pre/Update/Post for the pipelines due at that tick. Frame-rate
+        // (display) pipelines run once after the last tick, so they see the final simulation state.
+        const auto runPass = [&](const std::size_t step)
         {
             mSystemManager->PreUpdate(deltaTime, provider, step);
             mThreadPool->WaitForAllTasks();
@@ -136,7 +135,14 @@ namespace FREYR_NAMESPACE
             mHierarchyManager->FlushComponentSync();
             mComponentManager->ExecutePendingMutations();
             DestroyEntities();
-        }
+        };
+
+        const std::size_t stepCount = mSystemManager->GetFixedStepCount();
+        for (std::size_t step = 0; step < stepCount; ++step)
+            runPass(step);
+
+        if (mSystemManager->HasDisplayPipeline())
+            runPass(SystemManager::kDisplayStep);
 
         mThreadPool->StopWorkers();
         FREYR_TRACE_END("FREYR");

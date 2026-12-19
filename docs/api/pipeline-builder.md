@@ -107,7 +107,7 @@ pipeline.WithRate(0.0f);  // every frame
 !!! note "Catch-up ticks"
     A fixed-rate pipeline runs once per interval owed by the frame time, so a 0.25 s frame at 10 Hz runs two ticks in that frame. The
     leftover fraction carries to the next frame. At most `SystemManager::SetMaxStepsPerFrame` ticks run per frame (default 5). Time
-    beyond that is dropped and reported by `Registry::GetPipelineDiscardedTime`. Frame-rate pipelines (rate 0) still run once per frame.
+    beyond that is dropped and reported by `Registry::GetPipelineDiscardedTime`. Frame-rate pipelines (rate 0) run once per frame, after the last fixed-rate tick, so they see the final simulation state.
     Each tick runs its own Pre/Update/Post phases with a barrier between them.
 
 **Use cases for different rates:**

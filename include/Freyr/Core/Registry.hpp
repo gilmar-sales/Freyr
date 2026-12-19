@@ -612,9 +612,9 @@ namespace FREYR_NAMESPACE
          * @param deltaTime  Time elapsed since last frame in seconds
          *
          * @note Fixed-rate pipelines run once per tick they owe this frame (bounded by
-         *       SystemManager::SetMaxStepsPerFrame); frame-rate pipelines run once. Each tick
-         *       runs PreUpdate/Update/PostUpdate with a barrier and DestroyEntities() after each
-         *       phase.
+         *       SystemManager::SetMaxStepsPerFrame). Frame-rate pipelines run once, after the last
+         *       tick. Each pass runs PreUpdate/Update/PostUpdate with a barrier and
+         *       DestroyEntities() after each phase.
          */
         void Update(float deltaTime);
 

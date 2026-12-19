@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <string>
+#include <vector>
+
 #include <Freyr/Core/Pipeline.hpp>
 #include <Freyr/Freyr.hpp>
 
@@ -148,4 +151,57 @@ TEST_F(FixedStepSpec, FrameRatePipelineStillRunsWhenNoTickIsOwed)
 
     EXPECT_EQ(fixed->UpdateCount, 0);
     EXPECT_EQ(frame->UpdateCount, 1);
+}
+
+namespace
+{
+    std::vector<std::string> gExecutionOrder;
+
+    class OrderedFixedSystem : public fr::System
+    {
+      public:
+        explicit OrderedFixedSystem(const skr::Arc<fr::Registry> registry) : System(registry) {}
+
+        void Update(float) override
+        {
+            gExecutionOrder.push_back("fixed");
+        }
+    };
+
+    class OrderedDisplaySystem : public fr::System
+    {
+      public:
+        explicit OrderedDisplaySystem(const skr::Arc<fr::Registry> registry) : System(registry) {}
+
+        void Update(float) override
+        {
+            gExecutionOrder.push_back("display");
+        }
+    };
+} // namespace
+
+TEST_F(FixedStepSpec, DisplayPipelineRunsAfterEveryFixedTickOfTheFrame)
+{
+    gExecutionOrder.clear();
+
+    auto app =
+        skr::ApplicationBuilder()
+            .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
+                freyr.WithComponent<PositionComponent>()
+                    .WithPipeline([](fr::PipelineBuilder& pipeline) {
+                        pipeline.WithName("Fixed").WithRate(10.f).WithSystem<OrderedFixedSystem>();
+                    })
+                    .WithPipeline([](fr::PipelineBuilder& pipeline) {
+                        pipeline.WithName("Display").WithRate(0.f).WithSystem<OrderedDisplaySystem>();
+                    });
+            })
+            .Build<EmptyApp>();
+
+    auto registry = app->GetRootServiceProvider()->GetService<fr::Registry>();
+
+    // 0.25 s at 10 Hz owes two ticks; the display pipeline must observe the state after both.
+    registry->Update(0.25f);
+
+    const std::vector<std::string> expected { "fixed", "fixed", "display" };
+    EXPECT_EQ(gExecutionOrder, expected);
 }

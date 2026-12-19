@@ -87,7 +87,7 @@ Headers live in `include/Freyr/`, implementations in `src/`, and tests mirror th
 
 1. Flush `EventManager` (merge pending listeners), start worker threads.
 2. `SystemManager::Accumulate(dt)` decides which pipelines are ready based on their `WithRate` (Hz; `0` = every frame).
-3. For each of `PreUpdate`, `Update`, `PostUpdate`: run the phase on ready pipelines → wait for all thread-pool tasks → flush hierarchy component sync → apply pending mutations (`ComponentManager::ExecutePendingMutations`) → process deferred destroys (hierarchy expands the destroy set to descendants first).
+3. For each fixed-rate tick owed this frame, then once more for the frame-rate (rate `0`) display pipelines: for each of `PreUpdate`, `Update`, `PostUpdate`: run the phase on the pipelines due in that pass → wait for all thread-pool tasks → flush hierarchy component sync → apply pending mutations (`ComponentManager::ExecutePendingMutations`) → process deferred destroys (hierarchy expands the destroy set to descendants first).
 4. Stop workers.
 
 Consequences: structural changes (add/remove component, destroy) made during a phase become visible only at the end of that phase. `EachAsync` work is not complete until the phase's `WaitForAllTasks`; outside `Update`, call `registry->ExecuteTasks()`.

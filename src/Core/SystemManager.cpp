@@ -112,7 +112,7 @@ namespace FREYR_NAMESPACE
 
             if (pipeline.Rate <= 0.0f)
             {
-                mReadyPipelines.push_back({ pipeline.Id, 1 });
+                mReadyPipelines.push_back({ pipeline.Id, 1, true });
                 continue;
             }
 
@@ -143,16 +143,25 @@ namespace FREYR_NAMESPACE
             }
 
             if (steps > 0)
-                mReadyPipelines.push_back({ pipeline.Id, steps });
+                mReadyPipelines.push_back({ pipeline.Id, steps, false });
         }
     }
 
-    std::size_t SystemManager::GetFrameStepCount() const
+    std::size_t SystemManager::GetFixedStepCount() const
     {
         std::size_t steps = 0;
         for (const auto& ready : mReadyPipelines)
-            steps = std::max(steps, ready.Steps);
+        {
+            if (!ready.Display)
+                steps = std::max(steps, ready.Steps);
+        }
         return steps;
+    }
+
+    bool SystemManager::HasDisplayPipeline() const
+    {
+        return std::ranges::any_of(mReadyPipelines, [](const ReadyPipeline& ready)
+                                   { return ready.Display; });
     }
 
     void SystemManager::RunPhase(const Phase                           phase,
@@ -169,9 +178,12 @@ namespace FREYR_NAMESPACE
 
         auto registry = serviceProvider->GetService<Registry>();
 
+        const bool displayPass = step == kDisplayStep;
+
         for (const auto ready : mReadyPipelines)
         {
-            if (step >= ready.Steps || !HasPipeline(ready.Id))
+            const bool due = displayPass ? ready.Display : (!ready.Display && step < ready.Steps);
+            if (!due || !HasPipeline(ready.Id))
                 continue;
 
             const auto& pipeline = GetPipeline(ready.Id);

@@ -122,7 +122,8 @@ Registry::Update(dt)
 │                     disabling a pipeline clears its accumulator)
 │
 ├─ 4. SystemManager::PreUpdate(dt)     ← same shape for Update / PostUpdate
-│      For each ready pipeline (fixed-rate pipelines receive the interval as dt):
+│      Fixed-rate pipelines run once per owed tick (step 0..N-1); frame-rate pipelines run once
+│      in a final display pass after the last tick. Fixed-rate pipelines receive the interval as dt:
 │        For each system in pipeline (skipping RunIf-filtered systems):
 │          system->PreUpdate(dt)  ← systems call Mutation::Each (sync) / EachAsync (scheduled)
 │      MutationAggregator::Flush()     ← per phase, inside RunPhase:
@@ -412,7 +413,7 @@ struct Pipeline {
 `WithRate(hz)` stores `1/hz` as the interval; values `<= 0` store `0` (every frame). The
 accumulator grows by raw `dt` and the pipeline becomes ready when `accumulator >= interval`,
 consuming one interval per frame. Ready fixed-rate pipelines receive the **interval** as their
-`dt` (not the raw frame `dt`); every-frame pipelines receive raw `dt`. System order inside a
+`dt` (not the raw frame `dt`); every-frame pipelines receive raw `dt` and run after all fixed-rate ticks of the frame. System order inside a
 ready pipeline is topologically sorted (`After`/`Before`), with `RunIf` predicates evaluated per
 system per phase.
 

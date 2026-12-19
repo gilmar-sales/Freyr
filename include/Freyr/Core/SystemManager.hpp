@@ -197,17 +197,25 @@ namespace FREYR_NAMESPACE
             return mSystems.contains(systemId);
         }
 
+        /// Step value that selects the display pass: the frame-rate pipelines (rate 0), run once
+        /// after every fixed-rate tick of the frame.
+        static constexpr std::size_t kDisplayStep = static_cast<std::size_t>(-1);
+
         /// Decides, for every enabled pipeline, how many steps run this frame. Fixed-rate
         /// pipelines get floor(accumulator / rate) steps, capped by MaxStepsPerFrame; frame-rate
-        /// pipelines (rate 0) get exactly one step.
+        /// pipelines (rate 0) are marked for the display pass.
         void Accumulate(float dt);
 
-        /// Number of steps the frame needs: the largest step count among the pipelines picked by
-        /// Accumulate. Zero when nothing is ready.
-        [[nodiscard]] std::size_t GetFrameStepCount() const;
+        /// Number of fixed-rate ticks the frame needs: the largest step count among the fixed-rate
+        /// pipelines picked by Accumulate. Zero when no tick is owed.
+        [[nodiscard]] std::size_t GetFixedStepCount() const;
 
-        /// Runs the Pre/Update/Post phases for step `step` (0-based). Each phase is one barrier
-        /// group; the caller waits for workers and flushes between phases and steps.
+        /// True when a frame-rate pipeline is ready and the display pass must run.
+        [[nodiscard]] bool HasDisplayPipeline() const;
+
+        /// Runs the Pre/Update/Post phases for `step` (0-based fixed tick) or for kDisplayStep.
+        /// Each phase is one barrier group; the caller waits for workers and flushes between
+        /// phases and steps.
         void PreUpdate(float dt, const skr::Arc<skr::ServiceProvider>& serviceProvider,
                        std::size_t step = 0);
         void Update(float dt, const skr::Arc<skr::ServiceProvider>& serviceProvider,
@@ -398,6 +406,7 @@ namespace FREYR_NAMESPACE
         {
             int32_t     Id;
             std::size_t Steps;
+            bool        Display;
         };
 
         std::vector<ReadyPipeline>                              mReadyPipelines;

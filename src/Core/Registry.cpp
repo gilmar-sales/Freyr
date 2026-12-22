@@ -154,10 +154,7 @@ namespace FREYR_NAMESPACE
         mHierarchyManager->ExpandDestroySet(mEntitiesToDestroy);
         mHierarchyManager->OnEntitiesDestroyed(mEntitiesToDestroy);
 
-        for (auto entity : mEntitiesToDestroy)
-        {
-            mComponentManager->EntityDestroyed(entity);
-        }
+        mComponentManager->EntitiesDestroyed(mEntitiesToDestroy);
 
         mThreadPool->WaitForAllTasks();
 

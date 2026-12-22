@@ -227,7 +227,7 @@ enqueue a closure in `mPendingMutations`. When `ExecutePendingMutations()` runs 
 or `ExecuteTasks()`), the entity index is updated to the new `(archetype, chunk)` pair and
 `MoveData` copies shared columns to the target chunk inline; the write callback (new component
 values) runs in the same closure. Only the *removal* cases
-(`ClearEmptyEntity`, `EntityDestroyed`) enqueue the unregister on the chunk task queue, so callers
+(`ClearEmptyEntity`, `EntitiesDestroyed`) enqueue the unregister on the chunk task queue, so callers
 must still go through `ExecuteTasks()` (or an update phase) before reading migrated components.
 
 **Order preservation:** multiple pending mutations on the same chunk are fused in schedule order
@@ -359,7 +359,7 @@ When `CreateEntity()` is called on `EntityManager`:
 When `Registry::DestroyEntity()` is called:
 
 1. The entity is queued for deferred destruction (end of the update phase)
-2. Component removal is enqueued on the entity's chunk task queue
+2. Component removal is enqueued as one task per affected chunk, covering all its destroyed entities
 3. After chunk tasks drain, the ID is pushed onto the free list for reuse
 
 ```cpp

@@ -322,6 +322,39 @@ namespace FREYR_NAMESPACE
             chunk     = nullptr;
         }
 
+        void EntitiesDestroyed(const SparseSet<Entity>& entities)
+        {
+            std::unordered_map<ArchetypeChunk*, std::vector<Entity>> entitiesByChunk;
+
+            ArchetypeChunk*      lastChunk = nullptr;
+            std::vector<Entity>* lastGroup = nullptr;
+
+            for (const Entity entity : entities)
+            {
+                const auto* entityIndex = mEntityIndexes.Find(entity);
+                if (!entityIndex || !entityIndex->archetypeChunk)
+                    continue;
+
+                if (entityIndex->archetypeChunk != lastChunk)
+                {
+                    lastChunk = entityIndex->archetypeChunk;
+                    lastGroup = &entitiesByChunk[lastChunk];
+                }
+                lastGroup->push_back(entity);
+            }
+
+            for (auto& [chunk, group] : entitiesByChunk)
+            {
+                chunk->EnqueueTask([this, chunk, group = std::move(group)] {
+                    for (const Entity entity : group)
+                    {
+                        chunk->RemoveEntity(entity);
+                        GetEntityIndex(entity) = EntityIndex {};
+                    }
+                });
+            }
+        }
+
         inline EntityIndex& GetEntityIndex(const Entity& entity) { return mEntityIndexes.Ensure(entity); }
 
         Entity CloneEntity(const Entity source)

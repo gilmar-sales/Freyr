@@ -854,3 +854,31 @@ TEST_F(ComponentManagerSpec, DestroyingEntityThatLostItsLastComponentShouldNotCo
     ASSERT_FLOAT_EQ(mComponentManager->GetComponent<PositionComponent>(first).x, 1.f);
     ASSERT_FLOAT_EQ(mComponentManager->GetComponent<PositionComponent>(second).x, 2.f);
 }
+
+TEST_F(ComponentManagerSpec, DestroyingInterleavedEntitiesShouldPreserveSurvivorsAcrossArchetypes)
+{
+    std::vector<fr::Entity> entities;
+    for (int i = 0; i < 5000; ++i)
+    {
+        const PositionComponent position { .x = static_cast<float>(i) };
+        entities.push_back(i % 2 == 0 ? mRegistry->CreateEntity(position)
+                                      : mRegistry->CreateEntity(position, NameComponent { .name = std::to_string(i) }));
+    }
+    mRegistry->ExecuteTasks();
+
+    for (int i = 0; i < 5000; ++i)
+        if (i % 3 != 0)
+            mRegistry->DestroyEntity(entities[i]);
+    mRegistry->ExecuteTasks();
+
+    for (int i = 0; i < 5000; ++i)
+    {
+        ASSERT_EQ(mRegistry->IsAlive(entities[i]), i % 3 == 0);
+        ASSERT_EQ(mRegistry->HasComponent<PositionComponent>(entities[i]), i % 3 == 0);
+        if (i % 3 != 0)
+            continue;
+        ASSERT_FLOAT_EQ(mComponentManager->GetComponent<PositionComponent>(entities[i]).x, static_cast<float>(i));
+        if (i % 2 != 0)
+            ASSERT_EQ(mComponentManager->GetComponent<NameComponent>(entities[i]).name, std::to_string(i));
+    }
+}

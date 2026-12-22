@@ -198,7 +198,7 @@ table and delegates to small helpers:
 | `MakeSignatureFromComponents<Ts...>` | Build a signature for a new (previously empty) entity |
 | `FindOrCreateArchetype<Ts...>` | Lookup in `mArchetypesBySignature`; register components on miss |
 | `MigrateEntity` | Reserve slot in target chunk, synchronously `MoveData` from old chunk, run callback inline |
-| `ClearEmptyEntity` | Signature became empty → enqueue remove on the chunk queue, null out index |
+| `ClearEmptyEntity` | Signature became empty → remove from the chunk, null out index |
 
 ```mermaid
 flowchart TD
@@ -231,8 +231,8 @@ same change skip the signature work. `UnregisterComponent` clears the cache when
 enqueue a closure in `mPendingMutations`. When `ExecutePendingMutations()` runs (phase epilogue
 or `ExecuteTasks()`), the entity index is updated to the new `(archetype, chunk)` pair and
 `MoveData` copies shared columns to the target chunk inline; the write callback (new component
-values) runs in the same closure. Only the *removal* cases
-(`ClearEmptyEntity`, `EntitiesDestroyed`) enqueue the unregister on the chunk task queue, so callers
+values) runs in the same closure. Only entity
+destruction (`EntitiesDestroyed`) enqueues the unregister on the chunk task queue, so callers
 must still go through `ExecuteTasks()` (or an update phase) before reading migrated components.
 
 **Order preservation:** multiple pending mutations on the same chunk are fused in schedule order

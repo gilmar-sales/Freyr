@@ -222,7 +222,7 @@ if (signature != actualArchetype->GetSignature()) {
 }
 ```
 
-Only the removal-only paths (`ClearEmptyEntity`, `EntitiesDestroyed`) defer the unregister onto the
+Only entity destruction (`EntitiesDestroyed`) defers the unregister onto the
 chunk task queue. Either way, go through `ExecuteTasks()` (or an update phase) before reading
 migrated components.
 

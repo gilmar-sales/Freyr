@@ -660,11 +660,8 @@ namespace FREYR_NAMESPACE
                                      EntityIndex&          entityIndex,
                                      ArchetypeChunk* const chunk)
         {
-            chunk->EnqueueTask([chunk, entity, &entityIndex] {
-                chunk->RemoveEntity(entity);
-                entityIndex.archetype      = nullptr;
-                entityIndex.archetypeChunk = nullptr;
-            });
+            chunk->RemoveEntity(entity);
+            entityIndex = EntityIndex {};
         }
 
         template <typename TCallback>

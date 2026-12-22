@@ -936,3 +936,17 @@ TEST_F(ComponentManagerSpec, AddAndRemoveOfSameComponentShouldUseDistinctTransit
         ASSERT_FLOAT_EQ(mComponentManager->GetComponent<PositionComponent>(entity).x, 7.f);
     }
 }
+
+TEST_F(ComponentManagerSpec, AddingAfterRemovingLastComponentInSameFlushShouldKeepNewComponent)
+{
+    const auto entity = mRegistry->CreateEntity(PositionComponent { .x = 1.f });
+    mRegistry->ExecuteTasks();
+
+    mRegistry->RemoveComponent<PositionComponent>(entity);
+    mRegistry->AddComponent(entity, VelocityComponent { .x = 2.f });
+    mRegistry->ExecuteTasks();
+
+    ASSERT_FALSE(mRegistry->HasComponent<PositionComponent>(entity));
+    ASSERT_TRUE(mRegistry->HasComponent<VelocityComponent>(entity));
+    ASSERT_FLOAT_EQ(mComponentManager->GetComponent<VelocityComponent>(entity).x, 2.f);
+}

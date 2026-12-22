@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "Freyr/Containers/ArchetypeChunk.hpp"
+#include "Freyr/Containers/ArchetypeTransitions.hpp"
 #include "Freyr/Containers/Signature.hpp"
 #include "Freyr/Core/FreyrOptions.hpp"
 #include "Freyr/Concurrency/ThreadPool.hpp"
@@ -319,6 +320,8 @@ namespace FREYR_NAMESPACE
 
         std::string mInternalName;
         Signature   mSignature;
+
+        ArchetypeTransitions mTransitions;
 
         RwLock                     mLock;
         std::list<ArchetypeChunk*> mArchetypeChunks;

@@ -97,6 +97,7 @@ namespace FREYR_NAMESPACE
             if (mArchetypesByComponent.contains(componentId))
             {
                 mMatchIndex = {};
+                mRootTransitions.Clear();
                 mArchetypesByComponent.clear();
                 std::erase_if(mArchetypes, [&](const auto& archetype) {
                     if (!probe.Match(archetype->GetSignature()))
@@ -105,7 +106,10 @@ namespace FREYR_NAMESPACE
                     return true;
                 });
                 for (const auto& archetype : mArchetypes)
+                {
+                    archetype->mTransitions.Clear();
                     IndexArchetype(archetype.get());
+                }
             }
 
             mRegisteredComponents.remove(componentId);
@@ -558,6 +562,36 @@ namespace FREYR_NAMESPACE
             return newArchetype;
         }
 
+        template <typename... Ts>
+        [[nodiscard]] Archetype* FindTransitionTarget(Archetype* source)
+        {
+            auto&      transitions = source != nullptr ? source->mTransitions : mRootTransitions;
+            const auto delta       = ArchetypeTransitions::DeltaOf<Ts...>();
+
+            if (const auto* transition = transitions.Find(delta))
+                return transition->target;
+
+            Signature signature;
+            if (source != nullptr)
+            {
+                signature = source->GetSignature();
+                ApplySignatureDelta<Ts...>(signature);
+            }
+            else
+            {
+                signature = MakeSignatureFromComponents<Ts...>();
+            }
+
+            Archetype* target = nullptr;
+            if (source != nullptr && signature == source->GetSignature())
+                target = source;
+            else if (!signature.IsEmpty())
+                target = FindOrCreateArchetype<Ts...>(signature, source).get();
+
+            transitions.Add(delta, target);
+            return target;
+        }
+
         void IndexArchetype(Archetype* archetype)
         {
             archetype->GetSignature().ForEachComponent([&](const ComponentId componentId) {
@@ -637,14 +671,13 @@ namespace FREYR_NAMESPACE
         void MigrateEntity(const Entity          entity,
                            EntityIndex&          entityIndex,
                            ArchetypeChunk* const oldChunk,
-                           skr::Arc<Archetype>
-                                       newArchetype,
-                           TCallback&& callback)
+                           Archetype* const      newArchetype,
+                           TCallback&&           callback)
         {
             const auto newChunk = newArchetype->AddEntity(entity);
 
             entityIndex.archetypeChunk = newChunk;
-            entityIndex.archetype      = newArchetype.get();
+            entityIndex.archetype      = newArchetype;
 
             oldChunk->MoveData(entity, newChunk);
             callback(entityIndex);
@@ -658,56 +691,28 @@ namespace FREYR_NAMESPACE
 
             auto& [actualArchetype, actualChunk] = entityIndex;
 
-            if constexpr ((!is_remove<std::remove_reference_t<Ts>>::value && ...))
-            {
-                if (actualArchetype != nullptr && actualArchetype->HasComponents<Ts...>())
-                {
-                    callback(entityIndex);
-                    return;
-                }
-            }
+            Archetype* const target = FindTransitionTarget<Ts...>(actualArchetype);
 
-            if (actualArchetype != nullptr)
+            if (target == nullptr)
             {
-                auto signature = actualArchetype->GetSignature();
-                ApplySignatureDelta<Ts...>(signature);
-
-                if (signature.IsEmpty())
-                {
+                if (actualArchetype != nullptr)
                     ClearEmptyEntity(entity, entityIndex, actualChunk);
-                    return;
-                }
-
-                if (signature != actualArchetype->GetSignature())
-                {
-                    const auto newArchetype =
-                        FindOrCreateArchetype<Ts...>(signature, actualArchetype);
-                    MigrateEntity(entity,
-                                  entityIndex,
-                                  actualChunk,
-                                  newArchetype,
-                                  std::forward<decltype(callback)>(callback));
-                    return;
-                }
+                return;
             }
-            else
+
+            if (actualArchetype == nullptr)
             {
-                const auto signature = MakeSignatureFromComponents<Ts...>();
-
-                if (signature.IsEmpty())
-                    return;
-
-                if (const auto existingIt = mArchetypesBySignature.find(signature);
-                    existingIt != mArchetypesBySignature.end())
-                {
-                    actualArchetype = existingIt->second.get();
-                }
-                else
-                {
-                    actualArchetype = FindOrCreateArchetype<Ts...>(signature, nullptr).get();
-                }
-
-                actualChunk = actualArchetype->AddEntity(entity);
+                actualArchetype = target;
+                actualChunk     = target->AddEntity(entity);
+            }
+            else if (target != actualArchetype)
+            {
+                MigrateEntity(entity,
+                              entityIndex,
+                              actualChunk,
+                              target,
+                              std::forward<decltype(callback)>(callback));
+                return;
             }
 
             callback(entityIndex);
@@ -728,6 +733,7 @@ namespace FREYR_NAMESPACE
         std::unordered_map<Signature, skr::Arc<Archetype>, SignatureHash> mArchetypesBySignature;
         std::unordered_map<ComponentId, std::vector<Archetype*>>          mArchetypesByComponent;
         mutable ArchetypeMatchIndex                                       mMatchIndex;
+        ArchetypeTransitions                                              mRootTransitions;
         PagedArray<EntityIndex>                                           mEntityIndexes;
         RwLock                                                            mEntityIndexesLock;
         TaskQueue                                                         mPendingMutations;

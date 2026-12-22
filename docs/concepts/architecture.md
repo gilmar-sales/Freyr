@@ -193,6 +193,7 @@ table and delegates to small helpers:
 
 | Helper | Role |
 |--------|------|
+| `FindTransitionTarget<Ts...>` | Return the destination archetype from the per-archetype transition cache; on a miss, resolve it with the helpers below and store it |
 | `ApplySignatureDelta<Ts...>` | Apply add/remove tags to a working `Signature` |
 | `MakeSignatureFromComponents<Ts...>` | Build a signature for a new (previously empty) entity |
 | `FindOrCreateArchetype<Ts...>` | Lookup in `mArchetypesBySignature`; register components on miss |
@@ -221,6 +222,10 @@ flowchart TD
 
     Migrate --> Callback
 ```
+
+**Transition cache:** the diagram shows how a destination is resolved the first time. The result is
+stored in the source archetype, keyed by the added/removed component ids, so later entities making the
+same change skip the signature work. `UnregisterComponent` clears the cache when it retires archetypes.
 
 **Structural writes are queued, data moves synchronously:** `AddComponent` / `RemoveComponent`
 enqueue a closure in `mPendingMutations`. When `ExecutePendingMutations()` runs (phase epilogue

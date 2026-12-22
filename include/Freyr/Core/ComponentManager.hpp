@@ -7,6 +7,7 @@
 #include "Freyr/Core/ArchetypeMatchIndex.hpp"
 #include "Freyr/Serialization/SnapshotCodec.hpp"
 #include "Freyr/Core/EntityManager.hpp"
+#include "Freyr/Core/MutationBuffer.hpp"
 #include "Freyr/Query/Filter.hpp"
 #include "Freyr/Diagnostics/Profiling.hpp"
 #include "Freyr/Serialization/EntityRemapper.hpp"
@@ -15,9 +16,12 @@
 #include <cstring>
 #include <limits>
 #include <ostream>
+#include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace FREYR_NAMESPACE
@@ -27,15 +31,16 @@ namespace FREYR_NAMESPACE
 
     struct EntityIndex
     {
-        Archetype*      archetype;
-        ArchetypeChunk* archetypeChunk;
+        Archetype*      archetype      = nullptr;
+        ArchetypeChunk* archetypeChunk = nullptr;
     };
 
     class FR_API ComponentManager
     {
       public:
         explicit ComponentManager(const skr::Arc<skr::ServiceProvider>& serviceProvider) :
-            mServiceProvider(serviceProvider), mRegisteredComponents(1024)
+            mServiceProvider(serviceProvider), mRegisteredComponents(1024),
+            mLocations(skr::MakeArc<EntityLocations>())
         {
             mArchetypes.reserve(1024);
             mArchetypesBySignature.reserve(1024);
@@ -97,6 +102,7 @@ namespace FREYR_NAMESPACE
             if (mArchetypesByComponent.contains(componentId))
             {
                 mMatchIndex = {};
+                mRootTransitions.Clear();
                 mArchetypesByComponent.clear();
                 std::erase_if(mArchetypes, [&](const auto& archetype) {
                     if (!probe.Match(archetype->GetSignature()))
@@ -105,7 +111,10 @@ namespace FREYR_NAMESPACE
                     return true;
                 });
                 for (const auto& archetype : mArchetypes)
+                {
+                    archetype->mTransitions.Clear();
                     IndexArchetype(archetype.get());
+                }
             }
 
             mRegisteredComponents.remove(componentId);
@@ -138,11 +147,7 @@ namespace FREYR_NAMESPACE
 
         void ExecutePendingMutations()
         {
-            Task mutation;
-            while (mPendingMutations.try_pop(mutation))
-            {
-                mutation();
-            }
+            mPendingMutations.Flush(*this);
         }
 
         [[nodiscard]] const std::vector<Archetype*>& ArchetypesMatchingInclude(
@@ -207,18 +212,14 @@ namespace FREYR_NAMESPACE
             requires IsComponent<T>
         void AddComponent(const Entity entity, T component)
         {
-            EnqueueMutation([this, entity, component = std::move(component)]() mutable {
-                AddComponentNow(entity, std::move(component));
-            });
+            EnqueueAdd<NoCallback, T>(entity, NoCallback {}, std::move(component));
         }
 
         template <typename... Ts>
             requires(IsComponent<Ts> and ...)
         void AddComponents(const Entity entity, Ts... components)
         {
-            EnqueueMutation([this, entity, ... components = std::move(components)]() mutable {
-                AddComponentsNow(entity, std::move(components)...);
-            });
+            EnqueueAdd<NoCallback, Ts...>(entity, NoCallback {}, std::move(components)...);
         }
 
         template <typename... Ts, typename TFunc>
@@ -226,126 +227,151 @@ namespace FREYR_NAMESPACE
                                                    std::is_invocable_v<TFunc, Ts&...>)
         void AddComponents(const Entity entity, Ts... components, TFunc&& callback)
         {
-            EnqueueMutation(
-                [this, entity, ... components = std::move(components),
-                 callback = std::forward<TFunc>(callback)]() mutable {
-                    CreateOrUpdateEntityIndexWith<Ts...>(
-                        entity,
-                        [entity, ... components = std::move(components),
-                         callback = std::move(callback), this](
-                            EntityIndex& entityIndex) mutable {
-                            auto& [actualArchetype, actualChunk] = entityIndex;
-                            actualChunk->ApplyComponents<Ts...>(entity,
-                                                                std::move(components)...,
-                                                                std::move(callback));
-                        });
-                });
+            EnqueueAdd<std::decay_t<TFunc>, Ts...>(entity, std::forward<TFunc>(callback), std::move(components)...);
         }
 
         template <typename T>
             requires IsComponent<T>
         void RemoveComponent(const Entity entity)
         {
-            EnqueueMutation([this, entity] { RemoveComponentNow<T>(entity); });
+            RemoveComponents<T>(entity);
         }
 
         template <typename... Ts>
             requires(IsComponent<Ts> and ...)
         void RemoveComponents(const Entity entity)
         {
-            EnqueueMutation([this, entity] { RemoveComponentsNow<Ts...>(entity); });
+            static constexpr MutationOperation operation { .apply   = &ApplyRemove<Ts...>,
+                                                           .destroy = nullptr };
+            mPendingMutations.Push<void>(operation, entity);
         }
 
         template <typename T>
             requires IsComponent<T>
         T& GetComponent(const Entity& entity)
         {
-            auto& [archetype, chunk] = GetEntityIndex(entity);
+            const auto* location = mLocations->Find(entity);
+            FREYR_ASSERT(location != nullptr && location->chunk != nullptr);
 
-            FREYR_ASSERT(archetype != nullptr && chunk != nullptr);
+            T* const column = location->chunk->template FindColumn<T>();
+            FREYR_ASSERT(column != nullptr && "Entity does not have the component.");
 
-            return chunk->GetComponent<T>(entity);
+            return column[location->row];
         }
 
         template <typename... Ts>
             requires(IsComponent<Ts> and ...)
         bool TryGetComponents(const Entity& entity, auto&& f)
         {
-            auto& [archetype, chunk] = GetEntityIndex(entity);
-
-            if (archetype == nullptr)
+            const auto* location = mLocations->Find(entity);
+            if (location == nullptr || location->chunk == nullptr)
                 return false;
 
-            if (!archetype->HasComponents<Ts...>())
-                return false;
+            const auto columns = std::tuple<Ts*...>(location->chunk->template FindColumn<Ts>()...);
 
-            f(chunk->GetComponent<Ts>(entity)...);
+            return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+                if (((std::get<Is>(columns) == nullptr) || ...))
+                    return false;
 
-            return true;
+                f(std::get<Is>(columns)[location->row]...);
+                return true;
+            }(std::index_sequence_for<Ts...> {});
         }
 
         template <typename T>
             requires IsComponent<T>
         [[nodiscard]] bool HasComponent(const Entity& entity)
         {
-            const auto& [archetype, _] = GetEntityIndex(entity);
-
-            return archetype != nullptr && archetype->HasComponent<T>();
+            return HasComponents<T>(entity);
         }
 
         template <typename... Ts>
             requires(IsComponent<Ts> and ...)
         [[nodiscard]] bool HasComponents(const Entity& entity)
         {
-            const auto& [archetype, _] = GetEntityIndex(entity);
-
-            return archetype != nullptr && archetype->HasComponents<Ts...>();
+            const auto* location = mLocations->Find(entity);
+            return location != nullptr && location->chunk != nullptr &&
+                   (location->chunk->HasColumn(GetComponentId<Ts>()) && ...);
         }
 
         void EntityDestroyed(const Entity& entity)
         {
-            auto& entityIndex        = GetEntityIndex(entity);
-            auto& [archetype, chunk] = entityIndex;
-
-            if (chunk)
-            {
-                auto* chunkPtr = chunk;
-                chunkPtr->EnqueueTask([chunkPtr, entity, &entityIndex] {
-                    chunkPtr->RemoveEntity(entity);
-                    entityIndex.archetype      = nullptr;
-                    entityIndex.archetypeChunk = nullptr;
-                });
+            const auto* location = mLocations->Find(entity);
+            if (location == nullptr || location->chunk == nullptr)
                 return;
-            }
 
-            archetype = nullptr;
-            chunk     = nullptr;
+            auto* const chunk = location->chunk;
+            chunk->EnqueueTask([chunk, entity] { chunk->RemoveEntity(entity); });
         }
 
-        inline EntityIndex& GetEntityIndex(const Entity& entity) { return mEntityIndexes.Ensure(entity); }
+        void EntitiesDestroyed(const SparseSet<Entity>& entities)
+        {
+            std::vector<MutationItem> items;
+            items.reserve(entities.size());
+            for (const Entity entity : entities)
+                items.push_back({ .entity = entity, .payload = nullptr });
+
+            for (const auto& run : GroupByChunk(items))
+            {
+                if (run.chunk == nullptr)
+                    continue;
+
+                auto* const         chunk = run.chunk;
+                std::vector<Entity> group;
+                group.reserve(run.count);
+                for (const auto& item : std::span(items).subspan(run.begin, run.count))
+                    group.push_back(item.entity);
+
+                chunk->EnqueueTask([chunk, group = std::move(group)] {
+                    std::vector<std::uint32_t> rows;
+                    rows.reserve(group.size());
+                    for (const Entity entity : group)
+                    {
+                        if (const auto row = chunk->FindRow(entity))
+                            rows.push_back(*row);
+                    }
+                    chunk->RemoveRows(std::move(rows));
+                });
+            }
+        }
+
+        [[nodiscard]] EntityIndex GetEntityIndex(const Entity entity) const
+        {
+            const auto* location = mLocations->Find(entity);
+            if (location == nullptr || location->chunk == nullptr)
+                return {};
+            return { .archetype = location->chunk->GetArchetype(), .archetypeChunk = location->chunk };
+        }
+
+        void BindLocations(Archetype& archetype) const { archetype.BindLocations(mLocations); }
 
         Entity CloneEntity(const Entity source)
         {
             FREYR_ASSERT(mEntityManager && "EntityManager must be bound for CloneEntity");
-            auto& sourceIndex = GetEntityIndex(source);
+            const auto sourceIndex = GetEntityIndex(source);
             if (sourceIndex.archetype == nullptr || sourceIndex.archetypeChunk == nullptr)
                 return NullEntity;
 
             const Entity clone     = mEntityManager->CreateEntity();
             auto*        archetype = sourceIndex.archetype;
             auto*        destChunk = archetype->AddEntity(clone);
-            auto&        destIndex = GetEntityIndex(clone);
-            destIndex.archetype      = archetype;
-            destIndex.archetypeChunk = destChunk;
 
             sourceIndex.archetypeChunk->CopyEntity(source, clone, destChunk);
 
             return clone;
         }
 
+        [[nodiscard]] skr::Arc<Archetype> FindArchetype(const Signature& signature) const
+        {
+            const auto it = mArchetypesBySignature.find(signature);
+            return it != mArchetypesBySignature.end() ? it->second : nullptr;
+        }
+
         skr::Arc<Archetype> AddArchetype(skr::Arc<Archetype> archetype)
         {
             FREYR_TRACE("FREYR", "ComponentManager::AddArchetype");
+
+            archetype->BindLocations(mLocations);
 
             const auto signature = archetype->GetSignature();
 
@@ -353,13 +379,6 @@ namespace FREYR_NAMESPACE
                 existingIt != mArchetypesBySignature.end())
             {
                 const auto& existingArchetype = existingIt->second;
-
-                archetype->ForEachChunk([&](ArchetypeChunk* chunk) {
-                    chunk->ForEach("ForEachEntity", [&](auto entity) {
-                        GetEntityIndex(entity).archetype      = existingArchetype.get();
-                        GetEntityIndex(entity).archetypeChunk = chunk;
-                    });
-                });
 
                 archetype->MoveData(existingArchetype);
 
@@ -369,13 +388,6 @@ namespace FREYR_NAMESPACE
             mArchetypesBySignature.emplace(signature, archetype);
             mArchetypes.push_back(archetype);
             IndexArchetype(archetype.get());
-
-            archetype->ForEachChunk([&](ArchetypeChunk* chunk) {
-                chunk->ForEach("ForEachEntity", [&](auto entity) {
-                    GetEntityIndex(entity).archetype      = archetype.get();
-                    GetEntityIndex(entity).archetypeChunk = chunk;
-                });
-            });
 
             return archetype;
         }
@@ -508,6 +520,7 @@ namespace FREYR_NAMESPACE
             }
 
             const auto newArchetype = mServiceProvider.lock()->GetService<Archetype>();
+            newArchetype->BindLocations(mLocations);
 
             if (sourceArchetype != nullptr)
                 sourceArchetype->RegisterComponentsTo<Ts...>(newArchetype);
@@ -519,6 +532,36 @@ namespace FREYR_NAMESPACE
             return newArchetype;
         }
 
+        template <typename... Ts>
+        [[nodiscard]] Archetype* FindTransitionTarget(Archetype* source)
+        {
+            auto&      transitions = source != nullptr ? source->mTransitions : mRootTransitions;
+            const auto delta       = ArchetypeTransitions::DeltaOf<Ts...>();
+
+            if (const auto* transition = transitions.Find(delta))
+                return transition->target;
+
+            Signature signature;
+            if (source != nullptr)
+            {
+                signature = source->GetSignature();
+                ApplySignatureDelta<Ts...>(signature);
+            }
+            else
+            {
+                signature = MakeSignatureFromComponents<Ts...>();
+            }
+
+            Archetype* target = nullptr;
+            if (source != nullptr && signature == source->GetSignature())
+                target = source;
+            else if (!signature.IsEmpty())
+                target = FindOrCreateArchetype<Ts...>(signature, source).get();
+
+            transitions.Add(delta, target);
+            return target;
+        }
+
         void IndexArchetype(Archetype* archetype)
         {
             archetype->GetSignature().ForEachComponent([&](const ComponentId componentId) {
@@ -528,11 +571,210 @@ namespace FREYR_NAMESPACE
             mMatchIndex.OnArchetypeAdded(archetype);
         }
 
-        void EnqueueMutation(Task&& mutation)
+        struct NoCallback
         {
-            while (!mPendingMutations.try_push(std::forward<Task>(mutation)))
+        };
+
+        template <typename TCallback, typename... Ts>
+        struct AddPayload
+        {
+            std::tuple<Ts...>               components;
+            [[no_unique_address]] TCallback callback;
+        };
+
+        struct ChunkRun
+        {
+            Archetype*      archetype;
+            ArchetypeChunk* chunk;
+            std::uint32_t   begin;
+            std::uint32_t   count;
+        };
+
+        template <typename TCallback, typename... Ts, typename TFunc>
+        void EnqueueAdd(const Entity entity, TFunc&& callback, Ts... components)
+        {
+            using Payload = AddPayload<TCallback, Ts...>;
+
+            static constexpr MutationOperation operation {
+                .apply   = &ApplyAdd<TCallback, Ts...>,
+                .destroy = std::is_trivially_destructible_v<Payload>
+                               ? nullptr
+                               : +[](void* payload) { static_cast<Payload*>(payload)->~Payload(); }
+            };
+
+            mPendingMutations.Push<Payload>(operation,
+                                            entity,
+                                            std::tuple<Ts...>(std::move(components)...),
+                                            std::forward<TFunc>(callback));
+        }
+
+        template <typename... Ts>
+        static void ApplyRemove(ComponentManager& componentManager, const std::span<MutationItem> items)
+        {
+            componentManager.ApplyGroup<Remove<Ts>...>(items, [](auto&&...) {});
+        }
+
+        template <typename TCallback, typename... Ts>
+        static void ApplyAdd(ComponentManager& componentManager, const std::span<MutationItem> items)
+        {
+            using Payload = AddPayload<TCallback, Ts...>;
+
+            componentManager.ApplyGroup<Ts...>(
+                items,
+                [](ArchetypeChunk& chunk, const std::span<const MutationItem> run, auto&& rowAt) {
+                    const auto columns = std::tuple<Ts*...>(chunk.GetComponentSpan<Ts>().data()...);
+
+                    for (std::size_t i = 0; i < run.size(); ++i)
+                    {
+                        auto&      components = static_cast<Payload*>(run[i].payload)->components;
+                        const auto row        = rowAt(i);
+                        [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+                            ((std::get<Is>(columns)[row] = std::move(std::get<Is>(components))), ...);
+                        }(std::index_sequence_for<Ts...> {});
+                    }
+                });
+
+            if constexpr (!std::is_same_v<TCallback, NoCallback>)
             {
+                for (const auto& [entity, payload] : items)
+                {
+                    auto& callback = static_cast<Payload*>(payload)->callback;
+                    if constexpr (std::is_invocable_v<TCallback&, Entity, Ts&...>)
+                        callback(entity, componentManager.GetComponent<Ts>(entity)...);
+                    else
+                        callback(componentManager.GetComponent<Ts>(entity)...);
+                }
             }
+        }
+
+        template <typename... Ts, typename TWriter>
+        void ApplyGroup(const std::span<MutationItem> items, TWriter&& write)
+        {
+            auto lock = mEntityIndexesLock.write();
+
+            for (const auto& run : GroupByChunk(items))
+            {
+                const auto runItems = items.subspan(run.begin, run.count);
+                Archetype* target   = FindTransitionTarget<Ts...>(run.archetype);
+
+                if (target == nullptr && run.archetype == nullptr)
+                    continue;
+
+                std::vector<std::uint32_t> rows;
+                if (run.chunk != nullptr)
+                {
+                    rows.reserve(runItems.size());
+                    for (const auto& item : runItems)
+                        rows.push_back(mLocations->Ensure(item.entity).row);
+                }
+
+                if (target == run.archetype)
+                {
+                    write(*run.chunk, runItems, [&](const std::size_t i) { return rows[i]; });
+                    continue;
+                }
+
+                if (target == nullptr)
+                {
+                    run.chunk->RemoveRows(std::move(rows));
+                    continue;
+                }
+
+                for (std::size_t offset = 0; offset < runItems.size();)
+                {
+                    auto* const chunk = target->AcquireChunkWithSpace();
+                    const auto  base  = chunk->Count();
+                    const auto  count = std::min(chunk->FreeRows(), runItems.size() - offset);
+                    const auto  slice = runItems.subspan(offset, count);
+
+                    for (const auto& item : slice)
+                        chunk->AppendEntity(item.entity);
+
+                    if (run.chunk != nullptr)
+                        run.chunk->MoveRows(std::span(rows).subspan(offset, count), base, *chunk);
+
+                    write(*chunk, slice, [&](const std::size_t i) { return base + i; });
+                    offset += count;
+                }
+
+                if (run.chunk != nullptr)
+                    run.chunk->RemoveRows(std::move(rows));
+            }
+        }
+
+        [[nodiscard]] std::vector<ChunkRun> GroupByChunk(const std::span<MutationItem> items)
+        {
+            constexpr std::size_t kPrefetchDistance = 16;
+            constexpr auto        kNoRun            = std::numeric_limits<std::uint32_t>::max();
+
+            std::vector<ChunkRun>      runs;
+            std::vector<std::uint32_t> runOfItem(items.size());
+
+            const auto    stamp       = ++mGroupStamp;
+            std::uint32_t current     = 0;
+            std::uint32_t unplacedRun = kNoRun;
+            bool          contiguous  = true;
+
+            for (std::size_t i = 0; i < items.size(); ++i)
+            {
+                if (i + kPrefetchDistance < items.size())
+                    mLocations->Prefetch(items[i + kPrefetchDistance].entity);
+
+                auto* const chunk = mLocations->Ensure(items[i].entity).chunk;
+
+                if (runs.empty() || runs[current].chunk != chunk)
+                {
+                    const auto next    = static_cast<std::uint32_t>(runs.size());
+                    const bool isKnown = chunk != nullptr ? chunk->mGroupStamp == stamp : unplacedRun != kNoRun;
+
+                    if (isKnown)
+                    {
+                        current    = chunk != nullptr ? chunk->mGroupIndex : unplacedRun;
+                        contiguous = false;
+                    }
+                    else
+                    {
+                        if (chunk != nullptr)
+                        {
+                            chunk->mGroupStamp = stamp;
+                            chunk->mGroupIndex = next;
+                        }
+                        else
+                        {
+                            unplacedRun = next;
+                        }
+
+                        runs.push_back({ .archetype = chunk != nullptr ? chunk->GetArchetype() : nullptr,
+                                         .chunk     = chunk,
+                                         .begin     = 0,
+                                         .count     = 0 });
+                        current = next;
+                    }
+                }
+
+                ++runs[current].count;
+                runOfItem[i] = current;
+            }
+
+            std::uint32_t begin = 0;
+            for (auto& run : runs)
+            {
+                run.begin = begin;
+                begin += run.count;
+            }
+
+            if (!contiguous)
+            {
+                std::vector<std::uint32_t> cursor(runs.size());
+                for (std::size_t i = 0; i < runs.size(); ++i)
+                    cursor[i] = runs[i].begin;
+
+                const std::vector<MutationItem> unordered(items.begin(), items.end());
+                for (std::size_t i = 0; i < unordered.size(); ++i)
+                    items[cursor[runOfItem[i]]++] = unordered[i];
+            }
+
+            return runs;
         }
 
         template <typename T>
@@ -540,9 +782,8 @@ namespace FREYR_NAMESPACE
         {
             CreateOrUpdateEntityIndexWith<T>(
                 entity,
-                [entity, component = std::move(component), this](EntityIndex& entityIndex) mutable {
-                    auto& [actualArchetype, actualChunk] = entityIndex;
-                    actualChunk->ApplyComponents<T>(entity, std::move(component), [](auto, auto&) {});
+                [entity, component = std::move(component)](ArchetypeChunk& chunk) mutable {
+                    chunk.ApplyComponents<T>(entity, std::move(component), [](auto, auto&) {});
                 });
         }
 
@@ -550,13 +791,12 @@ namespace FREYR_NAMESPACE
             requires IsComponent<T>
         void SetComponentNow(const Entity entity, T component)
         {
-            auto& [archetype, chunk] = GetEntityIndex(entity);
-            if (archetype == nullptr || !archetype->HasComponent<T>())
+            if (!HasComponent<T>(entity))
             {
                 AddComponentNow(entity, std::move(component));
                 return;
             }
-            chunk->GetComponent<T>(entity) = std::move(component);
+            GetComponent<T>(entity) = std::move(component);
         }
 
         template <typename... Ts>
@@ -564,9 +804,8 @@ namespace FREYR_NAMESPACE
         {
             CreateOrUpdateEntityIndexWith<Ts...>(
                 entity,
-                [entity, ... components = std::move(components), this](EntityIndex& entityIndex) mutable {
-                    auto& [actualArchetype, actualChunk] = entityIndex;
-                    actualChunk->ApplyComponents<Ts...>(entity, std::move(components)..., [](Entity, Ts&...) {
+                [entity, ... components = std::move(components)](ArchetypeChunk& chunk) mutable {
+                    chunk.ApplyComponents<Ts...>(entity, std::move(components)..., [](Entity, Ts&...) {
                     });
                 });
         }
@@ -574,104 +813,47 @@ namespace FREYR_NAMESPACE
         template <typename T>
         void RemoveComponentNow(const Entity entity)
         {
-            CreateOrUpdateEntityIndexWith<Remove<T>>(entity, [&](EntityIndex&) {});
+            CreateOrUpdateEntityIndexWith<Remove<T>>(entity, [](ArchetypeChunk&) {});
         }
 
         template <typename... Ts>
         void RemoveComponentsNow(const Entity entity)
         {
-            CreateOrUpdateEntityIndexWith<Remove<Ts>...>(entity, [&](EntityIndex&) {});
-        }
-
-        static void ClearEmptyEntity(const Entity          entity,
-                                     EntityIndex&          entityIndex,
-                                     ArchetypeChunk* const chunk)
-        {
-            chunk->EnqueueTask([chunk, entity, &entityIndex] {
-                chunk->RemoveEntity(entity);
-                entityIndex.archetype      = nullptr;
-                entityIndex.archetypeChunk = nullptr;
-            });
-        }
-
-        template <typename TCallback>
-        void MigrateEntity(const Entity          entity,
-                           EntityIndex&          entityIndex,
-                           ArchetypeChunk* const oldChunk,
-                           skr::Arc<Archetype>
-                                       newArchetype,
-                           TCallback&& callback)
-        {
-            const auto newChunk = newArchetype->AddEntity(entity);
-
-            entityIndex.archetypeChunk = newChunk;
-            entityIndex.archetype      = newArchetype.get();
-
-            oldChunk->MoveData(entity, newChunk);
-            callback(entityIndex);
+            CreateOrUpdateEntityIndexWith<Remove<Ts>...>(entity, [](ArchetypeChunk&) {});
         }
 
         template <typename... Ts>
         void CreateOrUpdateEntityIndexWith(const Entity entity, auto&& callback)
         {
-            auto& entityIndex = GetEntityIndex(entity);
-            auto  write       = mEntityIndexesLock.write();
+            auto write = mEntityIndexesLock.write();
 
-            auto& [actualArchetype, actualChunk] = entityIndex;
+            const auto [archetype, oldChunk] = GetEntityIndex(entity);
 
-            if constexpr ((!is_remove<std::remove_reference_t<Ts>>::value && ...))
+            Archetype* const target = FindTransitionTarget<Ts...>(archetype);
+
+            if (target == nullptr)
             {
-                if (actualArchetype != nullptr && actualArchetype->HasComponents<Ts...>())
-                {
-                    callback(entityIndex);
-                    return;
-                }
+                if (oldChunk != nullptr)
+                    oldChunk->RemoveEntity(entity);
+                return;
             }
 
-            if (actualArchetype != nullptr)
+            if (target == archetype)
             {
-                auto signature = actualArchetype->GetSignature();
-                ApplySignatureDelta<Ts...>(signature);
-
-                if (signature.IsEmpty())
-                {
-                    ClearEmptyEntity(entity, entityIndex, actualChunk);
-                    return;
-                }
-
-                if (signature != actualArchetype->GetSignature())
-                {
-                    const auto newArchetype =
-                        FindOrCreateArchetype<Ts...>(signature, actualArchetype);
-                    MigrateEntity(entity,
-                                  entityIndex,
-                                  actualChunk,
-                                  newArchetype,
-                                  std::forward<decltype(callback)>(callback));
-                    return;
-                }
-            }
-            else
-            {
-                const auto signature = MakeSignatureFromComponents<Ts...>();
-
-                if (signature.IsEmpty())
-                    return;
-
-                if (const auto existingIt = mArchetypesBySignature.find(signature);
-                    existingIt != mArchetypesBySignature.end())
-                {
-                    actualArchetype = existingIt->second.get();
-                }
-                else
-                {
-                    actualArchetype = FindOrCreateArchetype<Ts...>(signature, nullptr).get();
-                }
-
-                actualChunk = actualArchetype->AddEntity(entity);
+                callback(*oldChunk);
+                return;
             }
 
-            callback(entityIndex);
+            const auto  oldRow   = mLocations->Ensure(entity).row;
+            auto* const newChunk = target->AddEntity(entity);
+
+            if (oldChunk != nullptr)
+            {
+                oldChunk->MoveRows({ &oldRow, 1 }, mLocations->Ensure(entity).row, *newChunk);
+                oldChunk->RemoveRow(oldRow);
+            }
+
+            callback(*newChunk);
         }
 
         template <typename T>
@@ -689,9 +871,11 @@ namespace FREYR_NAMESPACE
         std::unordered_map<Signature, skr::Arc<Archetype>, SignatureHash> mArchetypesBySignature;
         std::unordered_map<ComponentId, std::vector<Archetype*>>          mArchetypesByComponent;
         mutable ArchetypeMatchIndex                                       mMatchIndex;
-        PagedArray<EntityIndex>                                           mEntityIndexes;
+        ArchetypeTransitions                                              mRootTransitions;
+        skr::Arc<EntityLocations>                                         mLocations;
         RwLock                                                            mEntityIndexesLock;
-        TaskQueue                                                         mPendingMutations;
+        std::uint64_t                                                     mGroupStamp = 0;
+        MutationBuffer                                                    mPendingMutations;
         std::unordered_map<ComponentId, SnapshotCodec>                    mSnapshotCodecs;
         std::unordered_map<std::string, ComponentId>                      mSnapshotCodecsByName;
         skr::Arc<EntityManager>                                           mEntityManager;

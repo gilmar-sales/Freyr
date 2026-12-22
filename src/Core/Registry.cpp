@@ -154,17 +154,11 @@ namespace FREYR_NAMESPACE
         mHierarchyManager->ExpandDestroySet(mEntitiesToDestroy);
         mHierarchyManager->OnEntitiesDestroyed(mEntitiesToDestroy);
 
-        for (auto entity : mEntitiesToDestroy)
-        {
-            mComponentManager->EntityDestroyed(entity);
-        }
+        mComponentManager->EntitiesDestroyed(mEntitiesToDestroy);
 
         mThreadPool->WaitForAllTasks();
 
-        for (auto entity : mEntitiesToDestroy)
-        {
-            mEntityManager->DestroyEntity(entity);
-        }
+        mEntityManager->DestroyEntities(mEntitiesToDestroy.getDense());
 
         mEntitiesToDestroy.clear();
         FREYR_TRACE_END("FREYR");
@@ -173,6 +167,11 @@ namespace FREYR_NAMESPACE
     skr::Arc<Archetype> Registry::AddArchetype(const skr::Arc<Archetype>& archetype) const
     {
         return mComponentManager->AddArchetype(archetype);
+    }
+
+    skr::Arc<Archetype> Registry::FindArchetype(const Signature& signature) const
+    {
+        return mComponentManager->FindArchetype(signature);
     }
 
     bool Registry::UnregisterSystem(const SystemId systemId)

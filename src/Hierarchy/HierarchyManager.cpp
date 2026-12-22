@@ -284,6 +284,12 @@ namespace FREYR_NAMESPACE
         if (toDestroy.size() == 0)
             return;
 
+        if (mRootsWithChildren.size() == 0)
+        {
+            toDestroy.remove(NullEntity);
+            return;
+        }
+
         std::vector<Entity> seeds(toDestroy.begin(), toDestroy.end());
         std::vector<Entity> ordered;
         ordered.reserve(seeds.size());
@@ -308,11 +314,15 @@ namespace FREYR_NAMESPACE
 
     void HierarchyManager::OnEntitiesDestroyed(const SparseSet<Entity>& destroyed)
     {
+        bool removedNode = false;
+
         for (const Entity entity : destroyed)
         {
             auto* node = FindNode(entity);
             if (!node)
                 continue;
+
+            removedNode = true;
 
             for (Entity child = node->first; child != NullEntity;)
             {
@@ -332,7 +342,8 @@ namespace FREYR_NAMESPACE
             mRoots.remove(entity);
             ReleaseNode(entity);
         }
-        mDepthBucketsDirty = true;
+        if (removedNode)
+            mDepthBucketsDirty = true;
     }
 
     bool HierarchyManager::IsAncestorOf(Entity ancestor, Entity entity) const

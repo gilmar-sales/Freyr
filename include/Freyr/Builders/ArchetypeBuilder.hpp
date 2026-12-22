@@ -5,6 +5,10 @@
 #include "Freyr/Containers/Archetype.hpp"
 #include "Freyr/Core/EntityManager.hpp"
 
+#include <algorithm>
+#include <functional>
+#include <vector>
+
 namespace FREYR_NAMESPACE
 {
     class Registry;
@@ -46,8 +50,8 @@ namespace FREYR_NAMESPACE
 
             mComponentsRegistrations.insert(ComponentRegistration {
                 .componentId = GetComponentId<T>(),
-                .f           = [component = std::move(component)](ArchetypeChunk* chunk, Entity entity) {
-                    chunk->AddComponent<T>(entity, component);
+                .f           = [component = std::move(component)](ArchetypeChunk& chunk, const std::size_t firstRow) {
+                    std::ranges::fill(chunk.GetComponentSpan<T>().subspan(firstRow), component);
                 } });
 
             return *this;
@@ -74,8 +78,8 @@ namespace FREYR_NAMESPACE
         template <typename... Components>
         ArchetypeBuilder& ForEach(auto&& f)
         {
-            mFunctions.push_back([this, callback = std::forward<decltype(f)>(f)]() mutable {
-                mArchetype->ForEach<Components...>("ArchetypeBuilder::ForEach", callback);
+            mFunctions.push_back([callback = std::forward<decltype(f)>(f)](Archetype& archetype) mutable {
+                archetype.ForEach<Components...>("ArchetypeBuilder::ForEach", callback);
             });
 
             return *this;
@@ -93,8 +97,8 @@ namespace FREYR_NAMESPACE
       private:
         struct ComponentRegistration
         {
-            ComponentId                                  componentId;
-            std::function<void(ArchetypeChunk*, Entity)> f;
+            ComponentId                                       componentId;
+            std::function<void(ArchetypeChunk&, std::size_t)> f;
 
             operator size_t() const { return componentId; }
         };
@@ -108,6 +112,6 @@ namespace FREYR_NAMESPACE
         skr::Arc<Registry>      mRegistry;
         skr::Arc<Archetype>     mArchetype;
 
-        std::vector<std::function<void()>> mFunctions;
+        std::vector<std::function<void(Archetype&)>> mFunctions;
     };
 } // namespace FREYR_NAMESPACE

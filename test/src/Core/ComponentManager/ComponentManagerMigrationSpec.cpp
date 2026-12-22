@@ -838,3 +838,115 @@ struct LateRegisteredPluginComponent
 {
     int value = 0;
 };
+
+TEST_F(ComponentManagerSpec, DestroyingEntityThatLostItsLastComponentShouldNotCorruptOthers)
+{
+    const auto first  = mRegistry->CreateEntity(PositionComponent { .x = 1.f });
+    const auto second = mRegistry->CreateEntity(PositionComponent { .x = 2.f });
+    const auto third  = mRegistry->CreateEntity(PositionComponent { .x = 3.f });
+    mRegistry->ExecuteTasks();
+
+    mRegistry->RemoveComponent<PositionComponent>(third);
+    mRegistry->DestroyEntity(third);
+    mRegistry->ExecuteTasks();
+
+    ASSERT_FALSE(mRegistry->IsAlive(third));
+    ASSERT_FLOAT_EQ(mComponentManager->GetComponent<PositionComponent>(first).x, 1.f);
+    ASSERT_FLOAT_EQ(mComponentManager->GetComponent<PositionComponent>(second).x, 2.f);
+}
+
+TEST_F(ComponentManagerSpec, DestroyingInterleavedEntitiesShouldPreserveSurvivorsAcrossArchetypes)
+{
+    std::vector<fr::Entity> entities;
+    for (int i = 0; i < 5000; ++i)
+    {
+        const PositionComponent position { .x = static_cast<float>(i) };
+        entities.push_back(i % 2 == 0 ? mRegistry->CreateEntity(position)
+                                      : mRegistry->CreateEntity(position, NameComponent { .name = std::to_string(i) }));
+    }
+    mRegistry->ExecuteTasks();
+
+    for (int i = 0; i < 5000; ++i)
+        if (i % 3 != 0)
+            mRegistry->DestroyEntity(entities[i]);
+    mRegistry->ExecuteTasks();
+
+    for (int i = 0; i < 5000; ++i)
+    {
+        ASSERT_EQ(mRegistry->IsAlive(entities[i]), i % 3 == 0);
+        ASSERT_EQ(mRegistry->HasComponent<PositionComponent>(entities[i]), i % 3 == 0);
+        if (i % 3 != 0)
+            continue;
+        ASSERT_FLOAT_EQ(mComponentManager->GetComponent<PositionComponent>(entities[i]).x, static_cast<float>(i));
+        if (i % 2 != 0)
+            ASSERT_EQ(mComponentManager->GetComponent<NameComponent>(entities[i]).name, std::to_string(i));
+    }
+}
+
+TEST_F(ComponentManagerSpec, CachedTransitionsShouldNotOutliveUnregisteredArchetypes)
+{
+    const auto cycle = [&](const float value) {
+        const auto migrated = mRegistry->CreateEntity(PositionComponent { .x = value });
+        const auto direct   = mRegistry->CreateEntity(VelocityComponent {});
+        mRegistry->ExecuteTasks();
+        mRegistry->AddComponent(migrated, VelocityComponent {});
+        mRegistry->ExecuteTasks();
+
+        ASSERT_TRUE((mRegistry->HasComponents<PositionComponent, VelocityComponent>(migrated)));
+        ASSERT_TRUE(mRegistry->HasComponent<VelocityComponent>(direct));
+        ASSERT_FLOAT_EQ(mComponentManager->GetComponent<PositionComponent>(migrated).x, value);
+        std::size_t matched = 0;
+        mRegistry->CreateQuery()->ForEachChunk<PositionComponent, VelocityComponent>(
+            [&](fr::ChunkView view) { matched += view.Entities().size(); });
+        ASSERT_EQ(matched, 1u);
+
+        mRegistry->DestroyEntity(migrated);
+        mRegistry->DestroyEntity(direct);
+        mRegistry->ExecuteTasks();
+    };
+
+    mComponentManager->RegisterComponent<PositionComponent>();
+    mComponentManager->RegisterComponent<VelocityComponent>();
+    cycle(1.f);
+
+    ASSERT_TRUE(mComponentManager->UnregisterComponent<VelocityComponent>());
+    mComponentManager->RegisterComponent<VelocityComponent>();
+
+    cycle(2.f);
+}
+
+TEST_F(ComponentManagerSpec, AddAndRemoveOfSameComponentShouldUseDistinctTransitions)
+{
+    const auto entity = mRegistry->CreateEntity(PositionComponent { .x = 7.f });
+    mRegistry->ExecuteTasks();
+
+    for (int i = 0; i < 3; ++i)
+    {
+        mRegistry->RemoveComponent<VelocityComponent>(entity);
+        mRegistry->ExecuteTasks();
+        ASSERT_FALSE(mRegistry->HasComponent<VelocityComponent>(entity));
+
+        mRegistry->AddComponent(entity, VelocityComponent {});
+        mRegistry->ExecuteTasks();
+        ASSERT_TRUE(mRegistry->HasComponent<VelocityComponent>(entity));
+
+        mRegistry->RemoveComponent<VelocityComponent>(entity);
+        mRegistry->ExecuteTasks();
+        ASSERT_FALSE(mRegistry->HasComponent<VelocityComponent>(entity));
+        ASSERT_FLOAT_EQ(mComponentManager->GetComponent<PositionComponent>(entity).x, 7.f);
+    }
+}
+
+TEST_F(ComponentManagerSpec, AddingAfterRemovingLastComponentInSameFlushShouldKeepNewComponent)
+{
+    const auto entity = mRegistry->CreateEntity(PositionComponent { .x = 1.f });
+    mRegistry->ExecuteTasks();
+
+    mRegistry->RemoveComponent<PositionComponent>(entity);
+    mRegistry->AddComponent(entity, VelocityComponent { .x = 2.f });
+    mRegistry->ExecuteTasks();
+
+    ASSERT_FALSE(mRegistry->HasComponent<PositionComponent>(entity));
+    ASSERT_TRUE(mRegistry->HasComponent<VelocityComponent>(entity));
+    ASSERT_FLOAT_EQ(mComponentManager->GetComponent<VelocityComponent>(entity).x, 2.f);
+}

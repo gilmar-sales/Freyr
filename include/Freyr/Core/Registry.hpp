@@ -83,7 +83,7 @@ namespace FREYR_NAMESPACE
         {
             auto entity = mEntityManager->CreateEntity();
 
-            mComponentManager->AddComponents<Ts...>(entity, std::move(components)..., [](auto, Ts&...) {});
+            mComponentManager->AddComponents<Ts...>(entity, std::move(components)...);
 
             return entity;
         }
@@ -501,7 +501,7 @@ namespace FREYR_NAMESPACE
             requires(IsComponent<Ts> and ...)
         void AddComponents(const Entity entity, Ts... component)
         {
-            mComponentManager->AddComponents<Ts...>(entity, std::move(component)..., [](auto, Ts&...) {});
+            mComponentManager->AddComponents<Ts...>(entity, std::move(component)...);
         }
 
         /**
@@ -682,6 +682,8 @@ namespace FREYR_NAMESPACE
 
       protected:
         skr::Arc<Archetype> AddArchetype(const skr::Arc<Archetype>& archetype) const;
+
+        [[nodiscard]] skr::Arc<Archetype> FindArchetype(const Signature& signature) const;
 
         friend class ArchetypeBuilder;
         friend class SnapshotWriter;

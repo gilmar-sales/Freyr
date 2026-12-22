@@ -72,7 +72,7 @@ graph TB
         subgraph Managers["Managers"]
             direction TB
             CM["ComponentManager<br/>- Archetype list<br/>- Entity→Archetype map<br/>- Component registration"]
-            EM["EntityManager<br/>- Entity generation<br/>- MPMC free list"]
+            EM["EntityManager<br/>- Entity generation<br/>- Recycled id list"]
             SM["SystemManager<br/>- Pipeline list<br/>- System factory map"]
             EVM["EventManager<br/>- Publisher map<br/>- Pending listener queues"]
             HM["HierarchyManager<br/>- Parent/children side-table<br/>- ParentDepth buckets"]
@@ -152,7 +152,7 @@ chunk `StartTasks` + drain → `MutationAggregator::Flush` + drain.
 The `ComponentManager` maintains:
 
 - A **flat list of `Archetype`** shared pointers
-- A **`std::vector<EntityIndex>`** mapping each entity ID to its current `(Archetype*, ArchetypeChunk*)`
+- An **`EntityLocations`** table (`PagedArray`) mapping each entity ID to its current `{ArchetypeChunk*, row}`
 
 When a component is added or removed, `ComponentManager`:
 
@@ -193,11 +193,12 @@ table and delegates to small helpers:
 
 | Helper | Role |
 |--------|------|
+| `FindTransitionTarget<Ts...>` | Return the destination archetype from the per-archetype transition cache; on a miss, resolve it with the helpers below and store it |
 | `ApplySignatureDelta<Ts...>` | Apply add/remove tags to a working `Signature` |
 | `MakeSignatureFromComponents<Ts...>` | Build a signature for a new (previously empty) entity |
 | `FindOrCreateArchetype<Ts...>` | Lookup in `mArchetypesBySignature`; register components on miss |
 | `MigrateEntity` | Reserve slot in target chunk, synchronously `MoveData` from old chunk, run callback inline |
-| `ClearEmptyEntity` | Signature became empty → enqueue remove on the chunk queue, null out index |
+| `ClearEmptyEntity` | Signature became empty → remove from the chunk, null out index |
 
 ```mermaid
 flowchart TD
@@ -222,16 +223,22 @@ flowchart TD
     Migrate --> Callback
 ```
 
-**Structural writes are queued, data moves synchronously:** `AddComponent` / `RemoveComponent`
-enqueue a closure in `mPendingMutations`. When `ExecutePendingMutations()` runs (phase epilogue
-or `ExecuteTasks()`), the entity index is updated to the new `(archetype, chunk)` pair and
-`MoveData` copies shared columns to the target chunk inline; the write callback (new component
-values) runs in the same closure. Only the *removal* cases
-(`ClearEmptyEntity`, `EntityDestroyed`) enqueue the unregister on the chunk task queue, so callers
-must still go through `ExecuteTasks()` (or an update phase) before reading migrated components.
+**Transition cache:** the diagram shows how a destination is resolved the first time. The result is
+stored in the source archetype, keyed by the added/removed component ids, so later entities making the
+same change skip the signature work. `UnregisterComponent` clears the cache when it retires archetypes.
 
-**Order preservation:** multiple pending mutations on the same chunk are fused in schedule order
-(see [MutationAggregator](#mutationaggregator-deferred-structural-changes) below).
+**Structural writes are queued and applied in groups:** `AddComponent` / `RemoveComponent` append a
+command to `MutationBuffer` (payloads live in a contiguous arena). When `ExecutePendingMutations()` runs
+(phase epilogue or `ExecuteTasks()`), commands are grouped by operation, then by source chunk. Each group
+appends its entities to the target chunk, moves shared columns one column at a time, writes the new values
+and compacts the source chunk. User callbacks run after the whole group is in place. The
+`CreateOrUpdateEntityIndexWith` path above handles the immediate, single-entity changes used by the
+hierarchy. Only entity destruction (`EntitiesDestroyed`) enqueues the unregister on the chunk task queue,
+so callers must still go through `ExecuteTasks()` (or an update phase) before reading migrated components.
+
+**Order guarantees:** mutations of the *same entity* apply in the order they were queued. Mutations and
+callbacks of *different entities* may run in any order. Mutations queued by a callback apply later in the
+same flush.
 
 ---
 
@@ -347,45 +354,42 @@ centralises the `if constexpr` split:
 
 The `EntityManager` uses:
 
-- A **`rigtorp::UnboundedMPMCQueue<Entity>`** (lock-free multi-producer/multi-consumer queue that grows by segments) for recycled IDs
+- A **locked list of recycled IDs**, handed out oldest first. Each thread reserves blocks of 64, so creating entities one by one rarely takes the lock
 - **`PagedArray`** storage for per-entity generations and alive flags, so the entity count is not capped by a configuration value
 - An **`std::atomic<Entity>`** counter for new entity generation
 
 When `CreateEntity()` is called on `EntityManager`:
 
-1. Try to pop from the free list (MPMC queue) → fast path for recycled IDs
+1. Take the next ID from the calling thread's block, refilling it from the recycled list when empty
 2. If empty, atomically increment the living count → new sequential ID. Pages for the new ID are allocated on demand.
 
 When `Registry::DestroyEntity()` is called:
 
 1. The entity is queued for deferred destruction (end of the update phase)
-2. Component removal is enqueued on the entity's chunk task queue
-3. After chunk tasks drain, the ID is pushed onto the free list for reuse
+2. Component removal is enqueued as one task per affected chunk, covering all its destroyed entities
+3. After chunk tasks drain, all destroyed IDs are appended to the recycled list at once
 
 ```cpp
 Entity CreateEntity() {
-    if (Entity entity; mAvailableEntities.try_pop(entity))
+    if (Entity entity; TryRecycle(entity))   // per-thread block, refilled under the lock
     {
         mAlive.Ensure(entity).store(1, std::memory_order_release);
-        return entity;                // recycled ID, same generation+1 as when destroyed
+        return entity;                       // generation was bumped when it was destroyed
     }
     // living count is a high-water mark; a page is created the first time an ID is used
-    entity = mLivingEntityCount++;
+    const Entity entity = mLivingEntityCount.fetch_add(1, std::memory_order_relaxed);
     mGenerations.Ensure(entity);
     mAlive.Ensure(entity).store(1, std::memory_order_release);
     return entity;
 }
-
-void DestroyEntity(Entity entity) {
-    mAlive.Find(entity)->store(0, std::memory_order_release);
-    mGenerations.Ensure(entity).fetch_add(1, std::memory_order_acq_rel);  // stale handles fail IsAlive
-    mAvailableEntities.push(entity);  // return to pool (after deferred destroy completes)
-}
 ```
+
+`CreateEntities(span)` and `DestroyEntities(span)` handle many entities with one lock acquisition and, for new
+IDs, one atomic increment. `ArchetypeBuilder` and deferred destruction use them.
 
 !!! note "Recycle timing"
     IDs are not recycled in the same instant `Registry::DestroyEntity` returns. Structural remove runs
-    asynchronously on the chunk queue; the free-list push happens only after `WaitForAllTasks`, so a
+    asynchronously on the chunk queue; the IDs are recycled only after `WaitForAllTasks`, so a
     recycled ID cannot collide with an in-flight remove.
 
 ---

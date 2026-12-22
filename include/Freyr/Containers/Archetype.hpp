@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "Freyr/Containers/ArchetypeChunk.hpp"
+#include "Freyr/Containers/ArchetypeTransitions.hpp"
 #include "Freyr/Containers/Signature.hpp"
 #include "Freyr/Core/FreyrOptions.hpp"
 #include "Freyr/Concurrency/ThreadPool.hpp"
@@ -29,6 +30,13 @@ namespace FREYR_NAMESPACE
             {
                 delete chunk;
             }
+        }
+
+        void BindLocations(const skr::Arc<EntityLocations>& locations)
+        {
+            mLocations = locations;
+            for (auto* const chunk : mArchetypeChunks)
+                chunk->BindLocations(locations);
         }
 
         ArchetypeChunk* AddEntity(const Entity entity)
@@ -59,6 +67,21 @@ namespace FREYR_NAMESPACE
             chunk->TryAddEntity(entity);
 
             return chunk;
+        }
+
+        [[nodiscard]] ArchetypeChunk* AcquireChunkWithSpace()
+        {
+            {
+                auto write = mLock.write();
+                for (auto remaining = mArchetypeChunks.size(); remaining > 0; --remaining)
+                {
+                    if (!mArchetypeChunks.front()->IsFull())
+                        return mArchetypeChunks.front();
+                    mArchetypeChunks.splice(mArchetypeChunks.end(), mArchetypeChunks, mArchetypeChunks.begin());
+                }
+            }
+
+            return CreateChunk();
         }
 
         void CopyEntity(Entity from, Entity to);
@@ -109,7 +132,7 @@ namespace FREYR_NAMESPACE
             for (const auto& chunk : mArchetypeChunks)
             {
                 if (chunk->Count() > 0)
-                    return chunk->mRegisteredEntities.at(0);
+                    return chunk->GetEntityAt(0);
             }
 
             return std::nullopt;
@@ -220,6 +243,7 @@ namespace FREYR_NAMESPACE
         }
 
       protected:
+        friend class ArchetypeBuilder;
         friend class ComponentManager;
         friend class Registry;
 
@@ -275,21 +299,33 @@ namespace FREYR_NAMESPACE
 
         void MoveData(const skr::Arc<Archetype>& destination)
         {
-            for (auto chunk : mArchetypeChunks)
+            for (auto* const chunk : mArchetypeChunks)
+                chunk->mArchetype = destination.get();
+            destination->mArchetypeChunks.splice(destination->mArchetypeChunks.end(), mArchetypeChunks);
+        }
+
+        void TakeEmptyChunks(Archetype& source, const size_t entityCount)
+        {
+            const size_t chunkCapacity = mFreyrOptions->ArchetypeChunkCapacity;
+            const size_t chunkCount    = (entityCount + chunkCapacity - 1) / chunkCapacity;
+
+            for (auto it = source.mArchetypeChunks.begin();
+                 it != source.mArchetypeChunks.end() && mArchetypeChunks.size() < chunkCount;)
             {
-                destination->mArchetypeChunks.push_back(chunk);
+                const auto current = it++;
+                if ((*current)->Count() != 0)
+                    continue;
+
+                (*current)->mArchetype = this;
+                mArchetypeChunks.splice(mArchetypeChunks.end(), source.mArchetypeChunks, current);
             }
-
-            destination->EnsureCapacity(Count() + destination->Count());
-
-            mArchetypeChunks.clear();
-        };
+        }
 
       private:
         ArchetypeChunk* CreateChunk()
         {
             const auto chunk =
-                new ArchetypeChunk(mInternalName, mFreyrOptions, mThreadPool, mTaskCounter);
+                new ArchetypeChunk(mInternalName, mFreyrOptions, mThreadPool, mTaskCounter, this, mLocations);
 
             if (mThreadPool->IsRunning())
                 chunk->StartTasks();
@@ -311,6 +347,10 @@ namespace FREYR_NAMESPACE
 
         std::string mInternalName;
         Signature   mSignature;
+
+        ArchetypeTransitions mTransitions;
+
+        skr::Arc<EntityLocations> mLocations;
 
         RwLock                     mLock;
         std::list<ArchetypeChunk*> mArchetypeChunks;

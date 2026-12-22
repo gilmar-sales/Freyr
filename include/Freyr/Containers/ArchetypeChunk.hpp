@@ -4,24 +4,35 @@
 
 #include "Freyr/Base/Entity.hpp"
 #include "Freyr/Containers/ComponentArray.hpp"
+#include "Freyr/Containers/EntityLocations.hpp"
 #include "Freyr/Diagnostics/Profiling.hpp"
 #include "Freyr/Concurrency/ThreadPool.hpp"
 #include "Freyr/Meta/EntityOptionalInvoke.hpp"
 #include "Freyr/Meta/Iteration.hpp"
 
+#include <optional>
 #include <span>
+#include <vector>
 
 namespace FREYR_NAMESPACE
 {
+    class Archetype;
+
     class FR_API ArchetypeChunk
     {
       public:
         explicit ArchetypeChunk(std::string_view              internalName,
                                 const skr::Arc<FreyrOptions>& freyrOptions,
                                 const skr::Arc<ThreadPool>&   taskManager,
-                                const skr::Arc<TaskCounter>&  taskCounter);
+                                const skr::Arc<TaskCounter>&  taskCounter,
+                                Archetype*                    archetype = nullptr,
+                                skr::Arc<EntityLocations>     locations = nullptr);
 
         ~ArchetypeChunk();
+
+        [[nodiscard]] Archetype* GetArchetype() const { return mArchetype; }
+
+        void BindLocations(const skr::Arc<EntityLocations>& locations);
 
         bool TryAddEntity(Entity entity);
 
@@ -31,7 +42,7 @@ namespace FREYR_NAMESPACE
             requires IsComponent<T>
         void AddComponent(const Entity entity, T component)
         {
-            (*GetComponentArray<T>())[mRegisteredEntities.getIndex(entity)] = std::move(component);
+            (*GetComponentArray<T>())[RowOf(entity)] = std::move(component);
         }
 
         template <typename... Ts>
@@ -41,7 +52,7 @@ namespace FREYR_NAMESPACE
             meta::forEach(
                 [&]<typename TComponent>(TComponent&& component) {
                     using T = std::remove_cvref_t<TComponent>;
-                    (*GetComponentArray<T>())[mRegisteredEntities.getIndex(entity)] =
+                    (*GetComponentArray<T>())[RowOf(entity)] =
                         std::forward<TComponent>(component);
                 },
                 std::forward_as_tuple(std::move(components)...));
@@ -76,14 +87,14 @@ namespace FREYR_NAMESPACE
         template <typename T>
         void RemoveComponent(const Entity entity)
         {
-            GetComponentArray<T>()->Remove(mRegisteredEntities.getIndex(entity),
-                                           mRegisteredEntities.lastIndex());
+            GetComponentArray<T>()->Remove(RowOf(entity),
+                                           mEntities.size() - 1);
         }
 
         template <typename T>
         T& GetComponent(const Entity entity)
         {
-            return GetComponentArray<T>()->GetComponent(mRegisteredEntities.getIndex(entity));
+            return GetComponentArray<T>()->GetComponent(RowOf(entity));
         }
 
         template <typename T>
@@ -100,12 +111,12 @@ namespace FREYR_NAMESPACE
 
         [[nodiscard]] Entity GetEntityAt(const size_t index) const
         {
-            return mRegisteredEntities.getDense()[index];
+            return mEntities[index];
         }
 
         [[nodiscard]] const Entity* GetEntitiesData() const
         {
-            return mRegisteredEntities.getDense().data();
+            return mEntities.data();
         }
 
         [[nodiscard]] std::span<const Entity> GetEntitiesSpan() const
@@ -140,20 +151,20 @@ namespace FREYR_NAMESPACE
         std::tuple<Ts&...> GetComponents(const Entity entity)
         {
             return std::tuple<Ts&...>(
-                GetComponentArray<Ts>()->GetComponent(mRegisteredEntities.getIndex(entity))...);
+                GetComponentArray<Ts>()->GetComponent(RowOf(entity))...);
         }
 
         template <typename... Components>
         void ForEach(const char* label, auto&& function)
         {
-            const size_t count = mRegisteredEntities.size();
+            const size_t count = mEntities.size();
             if (count == 0)
                 return;
 
             FREYR_TRACE("FREYR", label);
 
             auto tuple = std::make_tuple(&GetComponentArray<Components>()->GetComponent(0)...);
-            const Entity* entityPtr = mRegisteredEntities.getDense().data();
+            const Entity* entityPtr = mEntities.data();
 
             for (size_t index = 0; index < count; index++)
             {
@@ -177,9 +188,9 @@ namespace FREYR_NAMESPACE
                                                   std::declval<Components&>()...))>& buffer)
         {
             auto tuple    = std::make_tuple(GetComponentArray<Components>()...);
-            auto entities = mRegisteredEntities.getDense().data();
+            auto entities = mEntities.data();
 
-            for (auto i = 0; i < mRegisteredEntities.size(); i++)
+            for (auto i = 0; i < mEntities.size(); i++)
             {
                 buffer[index + i] =
                     mapFunction(entities[i],
@@ -198,11 +209,10 @@ namespace FREYR_NAMESPACE
             auto tuple = std::make_tuple(GetComponentArray<Components>()...);
 
             std::for_each(entities.begin(), entities.end(), [&](const auto& entity) {
-                if (!mRegisteredEntities.contains(entity))
+                const auto row = FindRow(entity);
+                if (!row)
                     return;
-                function(entity,
-                         std::get<ComponentArray<Components>*>(tuple)->GetComponent(
-                             mRegisteredEntities.getIndex(entity))...);
+                function(entity, std::get<ComponentArray<Components>*>(tuple)->GetComponent(*row)...);
             });
         }
 
@@ -211,10 +221,28 @@ namespace FREYR_NAMESPACE
         template <typename T>
         void AddComponentArray()
         {
-            if (mComponentArrays.contains(GetComponentId<T>()))
+            const auto componentId = GetComponentId<T>();
+            if (GetComponentArray(componentId) != nullptr)
                 return;
 
-            mComponentArrays.insert(new ComponentArray<T>(mFreyrOptions->ArchetypeChunkCapacity));
+            auto* const componentArray = new ComponentArray<T>(mFreyrOptions->ArchetypeChunkCapacity);
+            mComponentArrays.push_back(componentArray);
+
+            if (componentId >= mColumns.size())
+                mColumns.resize(componentId + 1);
+            mColumns[componentId] = { .array = componentArray, .data = componentArray->Data() };
+        }
+
+        template <typename T>
+        [[nodiscard]] T* FindColumn() const
+        {
+            const auto componentId = GetComponentId<T>();
+            return componentId < mColumns.size() ? static_cast<T*>(mColumns[componentId].data) : nullptr;
+        }
+
+        [[nodiscard]] bool HasColumn(const ComponentId componentId) const
+        {
+            return GetComponentArray(componentId) != nullptr;
         }
 
         [[nodiscard]] size_t Count() const;
@@ -227,6 +255,20 @@ namespace FREYR_NAMESPACE
 
         void MoveData(Entity entity, const ArchetypeChunk* chunk);
 
+        [[nodiscard]] std::optional<std::uint32_t> FindRow(Entity entity) const;
+
+        [[nodiscard]] size_t FreeRows() const;
+
+        void AppendEntity(Entity entity);
+
+        void AppendEntities(std::span<const Entity> entities);
+
+        void MoveRows(std::span<const std::uint32_t> rows, size_t to, const ArchetypeChunk& target) const;
+
+        void RemoveRow(std::uint32_t row);
+
+        void RemoveRows(std::vector<std::uint32_t> rows);
+
         void StartTasks();
 
         void NextTask();
@@ -234,36 +276,65 @@ namespace FREYR_NAMESPACE
         void EnqueueTask(Task task);
 
       protected:
-        void InternalRemoveEntity(Entity entity);
+        void PopEntityAt(std::uint32_t row);
+
+        [[nodiscard]] std::uint32_t RowOf(const Entity entity) const
+        {
+            const auto row = FindRow(entity);
+            FREYR_ASSERT(row && "Entity is not in this chunk.");
+            return row.value_or(0);
+        }
 
         template <typename T>
         ComponentArray<T>* GetComponentArray()
         {
-            return static_cast<ComponentArray<T>*>(GetComponentArray(GetComponentId<T>()));
+            auto* const componentArray = GetComponentArray(GetComponentId<T>());
+            FREYR_ASSERT(componentArray != nullptr && "Component not registered before use.");
+            return static_cast<ComponentArray<T>*>(componentArray);
         }
 
         template <typename T>
         const ComponentArray<T>* GetComponentArray() const
         {
-            return static_cast<const ComponentArray<T>*>(GetComponentArray(GetComponentId<T>()));
+            const auto* const componentArray = GetComponentArray(GetComponentId<T>());
+            FREYR_ASSERT(componentArray != nullptr && "Component not registered before use.");
+            return static_cast<const ComponentArray<T>*>(componentArray);
         }
 
-        [[nodiscard]] IComponentArray* GetComponentArray(ComponentId componentId) const;
+        [[nodiscard]] IComponentArray* GetComponentArray(const ComponentId componentId) const
+        {
+            return componentId < mColumns.size() ? mColumns[componentId].array : nullptr;
+        }
 
       private:
         friend class Archetype;
         friend class ArchetypeBuilder;
+        friend class ComponentManager;
 
         alignas(64) std::atomic<int> mLocalTaskCounter;
         alignas(64) skr::Arc<TaskCounter> mTaskCounter;
 
-        rigtorp::UnboundedMPMCQueue<Task> mQueue;
+        static constexpr std::size_t kTaskSegmentCapacity = 16;
+
+        rigtorp::UnboundedMPMCQueue<Task, kTaskSegmentCapacity> mQueue;
 
         skr::Arc<ThreadPool>   mThreadPool;
         skr::Arc<FreyrOptions> mFreyrOptions;
 
-        LocalSparseSet<Entity>           mRegisteredEntities;
-        std::string                      mInternalName;
-        LocalSparseSet<IComponentArray*> mComponentArrays;
+        struct Column
+        {
+            IComponentArray* array = nullptr;
+            void*            data  = nullptr;
+        };
+
+        std::vector<Column>           mColumns;
+        std::vector<Entity>           mEntities;
+        std::vector<IComponentArray*> mComponentArrays;
+        Archetype*                    mArchetype;
+        skr::Arc<EntityLocations>     mLocations;
+        std::string                   mInternalName;
+
+        std::uint64_t mGroupStamp = 0;
+        std::uint32_t mGroupIndex = 0;
     };
 } // namespace FREYR_NAMESPACE

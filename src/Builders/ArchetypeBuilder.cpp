@@ -28,23 +28,33 @@ namespace FREYR_NAMESPACE
 
         FREYR_TRACE("FREYR", "ArchetypeBuilder::Build");
 
+        if (const auto existing = mRegistry->FindArchetype(mArchetype->GetSignature());
+            existing && existing != mArchetype)
+            mArchetype->TakeEmptyChunks(*existing, mEntityCount);
+
+        mRegistry->mComponentManager->BindLocations(*mArchetype);
         mArchetype->EnsureCapacity(mEntityCount);
 
-        for (auto i = 0; i < mEntityCount; i++)
+        std::vector<Entity> entities;
+        for (std::size_t created = 0; created < mEntityCount;)
         {
-            const auto entity = mEntityManager->CreateEntity();
+            auto* const chunk    = mArchetype->AcquireChunkWithSpace();
+            const auto  firstRow = chunk->Count();
+            const auto  count    = std::min(chunk->FreeRows(), mEntityCount - created);
 
-            const auto chunk = mArchetype->AddEntity(entity);
+            entities.resize(count);
+            mEntityManager->CreateEntities(entities);
+            chunk->AppendEntities(entities);
 
             for (const auto& componentRegistration : mComponentsRegistrations)
-            {
-                componentRegistration.f(chunk, entity);
-            }
+                componentRegistration.f(*chunk, firstRow);
+
+            created += count;
         }
 
         for (const auto& function : mFunctions)
         {
-            function();
+            function(*mArchetype);
         }
 
         auto archetype = mRegistry->AddArchetype(mArchetype);

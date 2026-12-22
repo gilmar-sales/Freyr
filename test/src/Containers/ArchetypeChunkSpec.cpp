@@ -755,3 +755,18 @@ TEST_F(ArchetypeChunkSpec, AddSameEntityTwice_ShouldHandleCorrectly)
 
     EXPECT_LE(mArchetypeChunk->Count(), 1);
 }
+
+TEST_F(ArchetypeChunkSpec, EnqueueTask_ShouldRunEveryTaskInOrderBeyondOneQueueSegment)
+{
+    std::vector<int> executed;
+    for (int i = 0; i < 1000; ++i)
+        mArchetypeChunk->EnqueueTask([&executed, i] { executed.push_back(i); });
+
+    mThreadPool->StartWorkers();
+    mArchetypeChunk->StartTasks();
+    mThreadPool->WaitForAllTasks();
+    mThreadPool->StopWorkers();
+
+    ASSERT_EQ(executed.size(), 1000u);
+    EXPECT_TRUE(std::ranges::is_sorted(executed));
+}

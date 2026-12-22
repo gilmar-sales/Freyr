@@ -623,3 +623,38 @@ TEST_P(HierarchySpec, CascadeDestroyShouldReachDescendantsPastTheFirstEntityPage
     EXPECT_FALSE(mRegistry->IsAlive(leaf));
     EXPECT_TRUE(mRegistry->Children(root).empty());
 }
+
+TEST_P(HierarchySpec, ExpandDestroySetShouldDiscardNullEntityWithoutHierarchy)
+{
+    const auto hierarchy = mApp->GetRootServiceProvider()->GetService<fr::HierarchyManager>();
+
+    fr::SparseSet<fr::Entity> toDestroy;
+    toDestroy.insert(7);
+    toDestroy.insert(fr::NullEntity);
+    toDestroy.insert(3);
+
+    hierarchy->ExpandDestroySet(toDestroy);
+
+    EXPECT_EQ(toDestroy.size(), 2u);
+    EXPECT_TRUE(toDestroy.contains(7));
+    EXPECT_TRUE(toDestroy.contains(3));
+    EXPECT_FALSE(toDestroy.contains(fr::NullEntity));
+}
+
+TEST_P(HierarchySpec, CascadeDestroyShouldFollowSubtreeDetachedFromItsParent)
+{
+    const auto root  = mRegistry->CreateEntity();
+    const auto child = mRegistry->CreateEntity();
+    const auto leaf  = mRegistry->CreateEntity();
+    ASSERT_TRUE(mRegistry->SetParent(child, root));
+    ASSERT_TRUE(mRegistry->SetParent(leaf, child));
+    ASSERT_TRUE(mRegistry->ClearParent(child));
+    mRegistry->ExecuteTasks();
+
+    mRegistry->DestroyEntity(child);
+    mRegistry->ExecuteTasks();
+
+    EXPECT_TRUE(mRegistry->IsAlive(root));
+    EXPECT_FALSE(mRegistry->IsAlive(child));
+    EXPECT_FALSE(mRegistry->IsAlive(leaf));
+}

@@ -284,6 +284,12 @@ namespace FREYR_NAMESPACE
         if (toDestroy.size() == 0)
             return;
 
+        if (mRootsWithChildren.size() == 0)
+        {
+            toDestroy.remove(NullEntity);
+            return;
+        }
+
         std::vector<Entity> seeds(toDestroy.begin(), toDestroy.end());
         std::vector<Entity> ordered;
         ordered.reserve(seeds.size());

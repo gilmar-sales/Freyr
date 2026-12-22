@@ -658,3 +658,29 @@ TEST_P(HierarchySpec, CascadeDestroyShouldFollowSubtreeDetachedFromItsParent)
     EXPECT_FALSE(mRegistry->IsAlive(child));
     EXPECT_FALSE(mRegistry->IsAlive(leaf));
 }
+
+TEST_P(HierarchySpec, DepthBucketsShouldFollowDestroyedChildren)
+{
+    const auto hierarchy = mApp->GetRootServiceProvider()->GetService<fr::HierarchyManager>();
+
+    const auto root     = mRegistry->CreateEntity();
+    const auto child    = mRegistry->CreateEntity();
+    const auto sibling  = mRegistry->CreateEntity();
+    const auto unparent = mRegistry->CreateEntity(Marker {});
+    ASSERT_TRUE(mRegistry->SetParent(child, root));
+    ASSERT_TRUE(mRegistry->SetParent(sibling, root));
+    mRegistry->ExecuteTasks();
+    hierarchy->EnsureDepthBuckets();
+    ASSERT_EQ(hierarchy->EntitiesAtDepth(1).size(), 2u);
+
+    mRegistry->DestroyEntity(unparent);
+    mRegistry->ExecuteTasks();
+    hierarchy->EnsureDepthBuckets();
+    ASSERT_EQ(hierarchy->EntitiesAtDepth(1).size(), 2u);
+
+    mRegistry->DestroyEntity(child);
+    mRegistry->ExecuteTasks();
+    hierarchy->EnsureDepthBuckets();
+    ASSERT_EQ(hierarchy->EntitiesAtDepth(1).size(), 1u);
+    ASSERT_EQ(hierarchy->EntitiesAtDepth(1).front(), sibling);
+}

@@ -314,11 +314,15 @@ namespace FREYR_NAMESPACE
 
     void HierarchyManager::OnEntitiesDestroyed(const SparseSet<Entity>& destroyed)
     {
+        bool removedNode = false;
+
         for (const Entity entity : destroyed)
         {
             auto* node = FindNode(entity);
             if (!node)
                 continue;
+
+            removedNode = true;
 
             for (Entity child = node->first; child != NullEntity;)
             {
@@ -338,7 +342,8 @@ namespace FREYR_NAMESPACE
             mRoots.remove(entity);
             ReleaseNode(entity);
         }
-        mDepthBucketsDirty = true;
+        if (removedNode)
+            mDepthBucketsDirty = true;
     }
 
     bool HierarchyManager::IsAncestorOf(Entity ancestor, Entity entity) const

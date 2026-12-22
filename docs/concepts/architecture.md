@@ -227,16 +227,18 @@ flowchart TD
 stored in the source archetype, keyed by the added/removed component ids, so later entities making the
 same change skip the signature work. `UnregisterComponent` clears the cache when it retires archetypes.
 
-**Structural writes are queued, data moves synchronously:** `AddComponent` / `RemoveComponent`
-enqueue a closure in `mPendingMutations`. When `ExecutePendingMutations()` runs (phase epilogue
-or `ExecuteTasks()`), the entity index is updated to the new `(archetype, chunk)` pair and
-`MoveData` copies shared columns to the target chunk inline; the write callback (new component
-values) runs in the same closure. Only entity
-destruction (`EntitiesDestroyed`) enqueues the unregister on the chunk task queue, so callers
-must still go through `ExecuteTasks()` (or an update phase) before reading migrated components.
+**Structural writes are queued and applied in groups:** `AddComponent` / `RemoveComponent` append a
+command to `MutationBuffer` (payloads live in a contiguous arena). When `ExecutePendingMutations()` runs
+(phase epilogue or `ExecuteTasks()`), commands are grouped by operation, then by source chunk. Each group
+appends its entities to the target chunk, moves shared columns one column at a time, writes the new values
+and compacts the source chunk. User callbacks run after the whole group is in place. The
+`CreateOrUpdateEntityIndexWith` path above handles the immediate, single-entity changes used by the
+hierarchy. Only entity destruction (`EntitiesDestroyed`) enqueues the unregister on the chunk task queue,
+so callers must still go through `ExecuteTasks()` (or an update phase) before reading migrated components.
 
-**Order preservation:** multiple pending mutations on the same chunk are fused in schedule order
-(see [MutationAggregator](#mutationaggregator-deferred-structural-changes) below).
+**Order guarantees:** mutations of the *same entity* apply in the order they were queued. Mutations and
+callbacks of *different entities* may run in any order. Mutations queued by a callback apply later in the
+same flush.
 
 ---
 

@@ -7,6 +7,7 @@
 #include "Freyr/Core/ArchetypeMatchIndex.hpp"
 #include "Freyr/Serialization/SnapshotCodec.hpp"
 #include "Freyr/Core/EntityManager.hpp"
+#include "Freyr/Core/MutationBuffer.hpp"
 #include "Freyr/Query/Filter.hpp"
 #include "Freyr/Diagnostics/Profiling.hpp"
 #include "Freyr/Serialization/EntityRemapper.hpp"
@@ -15,9 +16,12 @@
 #include <cstring>
 #include <limits>
 #include <ostream>
+#include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace FREYR_NAMESPACE
@@ -142,11 +146,7 @@ namespace FREYR_NAMESPACE
 
         void ExecutePendingMutations()
         {
-            Task mutation;
-            while (mPendingMutations.try_pop(mutation))
-            {
-                mutation();
-            }
+            mPendingMutations.Flush(*this);
         }
 
         [[nodiscard]] const std::vector<Archetype*>& ArchetypesMatchingInclude(
@@ -211,18 +211,14 @@ namespace FREYR_NAMESPACE
             requires IsComponent<T>
         void AddComponent(const Entity entity, T component)
         {
-            EnqueueMutation([this, entity, component = std::move(component)]() mutable {
-                AddComponentNow(entity, std::move(component));
-            });
+            EnqueueAdd<NoCallback, T>(entity, NoCallback {}, std::move(component));
         }
 
         template <typename... Ts>
             requires(IsComponent<Ts> and ...)
         void AddComponents(const Entity entity, Ts... components)
         {
-            EnqueueMutation([this, entity, ... components = std::move(components)]() mutable {
-                AddComponentsNow(entity, std::move(components)...);
-            });
+            EnqueueAdd<NoCallback, Ts...>(entity, NoCallback {}, std::move(components)...);
         }
 
         template <typename... Ts, typename TFunc>
@@ -230,34 +226,23 @@ namespace FREYR_NAMESPACE
                                                    std::is_invocable_v<TFunc, Ts&...>)
         void AddComponents(const Entity entity, Ts... components, TFunc&& callback)
         {
-            EnqueueMutation(
-                [this, entity, ... components = std::move(components),
-                 callback = std::forward<TFunc>(callback)]() mutable {
-                    CreateOrUpdateEntityIndexWith<Ts...>(
-                        entity,
-                        [entity, ... components = std::move(components),
-                         callback = std::move(callback), this](
-                            EntityIndex& entityIndex) mutable {
-                            auto& [actualArchetype, actualChunk] = entityIndex;
-                            actualChunk->ApplyComponents<Ts...>(entity,
-                                                                std::move(components)...,
-                                                                std::move(callback));
-                        });
-                });
+            EnqueueAdd<std::decay_t<TFunc>, Ts...>(entity, std::forward<TFunc>(callback), std::move(components)...);
         }
 
         template <typename T>
             requires IsComponent<T>
         void RemoveComponent(const Entity entity)
         {
-            EnqueueMutation([this, entity] { RemoveComponentNow<T>(entity); });
+            RemoveComponents<T>(entity);
         }
 
         template <typename... Ts>
             requires(IsComponent<Ts> and ...)
         void RemoveComponents(const Entity entity)
         {
-            EnqueueMutation([this, entity] { RemoveComponentsNow<Ts...>(entity); });
+            static constexpr MutationOperation operation { .apply   = &ApplyRemove<Ts...>,
+                                                           .destroy = nullptr };
+            mPendingMutations.Push<void>(operation, entity);
         }
 
         template <typename T>
@@ -350,11 +335,15 @@ namespace FREYR_NAMESPACE
             for (auto& [chunk, group] : entitiesByChunk)
             {
                 chunk->EnqueueTask([this, chunk, group = std::move(group)] {
+                    std::vector<std::uint32_t> rows;
+                    rows.reserve(group.size());
                     for (const Entity entity : group)
                     {
-                        chunk->RemoveEntity(entity);
+                        if (const auto row = chunk->FindRow(entity))
+                            rows.push_back(*row);
                         GetEntityIndex(entity) = EntityIndex {};
                     }
+                    chunk->RemoveRows(std::move(rows));
                 });
             }
         }
@@ -601,11 +590,190 @@ namespace FREYR_NAMESPACE
             mMatchIndex.OnArchetypeAdded(archetype);
         }
 
-        void EnqueueMutation(Task&& mutation)
+        struct NoCallback
         {
-            while (!mPendingMutations.try_push(std::forward<Task>(mutation)))
+        };
+
+        template <typename TCallback, typename... Ts>
+        struct AddPayload
+        {
+            std::tuple<Ts...>               components;
+            [[no_unique_address]] TCallback callback;
+        };
+
+        struct ChunkRun
+        {
+            Archetype*      archetype;
+            ArchetypeChunk* chunk;
+            std::uint32_t   begin;
+            std::uint32_t   count;
+        };
+
+        template <typename TCallback, typename... Ts, typename TFunc>
+        void EnqueueAdd(const Entity entity, TFunc&& callback, Ts... components)
+        {
+            using Payload = AddPayload<TCallback, Ts...>;
+
+            static constexpr MutationOperation operation {
+                .apply   = &ApplyAdd<TCallback, Ts...>,
+                .destroy = std::is_trivially_destructible_v<Payload>
+                               ? nullptr
+                               : +[](void* payload) { static_cast<Payload*>(payload)->~Payload(); }
+            };
+
+            mPendingMutations.Push<Payload>(operation,
+                                            entity,
+                                            std::tuple<Ts...>(std::move(components)...),
+                                            std::forward<TFunc>(callback));
+        }
+
+        template <typename... Ts>
+        static void ApplyRemove(ComponentManager& componentManager, const std::span<MutationItem> items)
+        {
+            componentManager.ApplyGroup<Remove<Ts>...>(items, [](auto&&...) {});
+        }
+
+        template <typename TCallback, typename... Ts>
+        static void ApplyAdd(ComponentManager& componentManager, const std::span<MutationItem> items)
+        {
+            using Payload = AddPayload<TCallback, Ts...>;
+
+            componentManager.ApplyGroup<Ts...>(
+                items,
+                [](ArchetypeChunk& chunk, const std::span<const MutationItem> run, auto&& rowAt) {
+                    const auto columns = std::tuple<Ts*...>(chunk.GetComponentSpan<Ts>().data()...);
+
+                    for (std::size_t i = 0; i < run.size(); ++i)
+                    {
+                        auto&      components = static_cast<Payload*>(run[i].payload)->components;
+                        const auto row        = rowAt(i);
+                        [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+                            ((std::get<Is>(columns)[row] = std::move(std::get<Is>(components))), ...);
+                        }(std::index_sequence_for<Ts...> {});
+                    }
+                });
+
+            if constexpr (!std::is_same_v<TCallback, NoCallback>)
             {
+                for (const auto& [entity, payload] : items)
+                {
+                    auto* const chunk    = componentManager.GetEntityIndex(entity).archetypeChunk;
+                    auto&       callback = static_cast<Payload*>(payload)->callback;
+                    if constexpr (std::is_invocable_v<TCallback&, Entity, Ts&...>)
+                        callback(entity, chunk->GetComponent<Ts>(entity)...);
+                    else
+                        callback(chunk->GetComponent<Ts>(entity)...);
+                }
             }
+        }
+
+        template <typename... Ts, typename TWriter>
+        void ApplyGroup(const std::span<MutationItem> items, TWriter&& write)
+        {
+            auto lock = mEntityIndexesLock.write();
+
+            for (const auto& run : GroupByChunk(items))
+            {
+                const auto runItems = items.subspan(run.begin, run.count);
+                Archetype* target   = FindTransitionTarget<Ts...>(run.archetype);
+
+                if (target == nullptr && run.archetype == nullptr)
+                    continue;
+
+                std::vector<std::uint32_t> rows;
+                if (run.chunk != nullptr)
+                {
+                    rows.reserve(runItems.size());
+                    for (const auto& item : runItems)
+                        rows.push_back(run.chunk->FindRow(item.entity).value());
+                }
+
+                if (target == run.archetype)
+                {
+                    write(*run.chunk, runItems, [&](const std::size_t i) { return rows[i]; });
+                    continue;
+                }
+
+                if (target == nullptr)
+                {
+                    for (const auto& item : runItems)
+                        GetEntityIndex(item.entity) = EntityIndex {};
+                    run.chunk->RemoveRows(std::move(rows));
+                    continue;
+                }
+
+                for (std::size_t offset = 0; offset < runItems.size();)
+                {
+                    auto* const chunk = target->AcquireChunkWithSpace();
+                    const auto  base  = chunk->Count();
+                    const auto  count = std::min(chunk->FreeRows(), runItems.size() - offset);
+                    const auto  slice = runItems.subspan(offset, count);
+
+                    for (const auto& item : slice)
+                    {
+                        chunk->AppendEntity(item.entity);
+                        GetEntityIndex(item.entity) = { .archetype = target, .archetypeChunk = chunk };
+                    }
+
+                    if (run.chunk != nullptr)
+                        run.chunk->MoveRows(std::span(rows).subspan(offset, count), base, *chunk);
+
+                    write(*chunk, slice, [&](const std::size_t i) { return base + i; });
+                    offset += count;
+                }
+
+                if (run.chunk != nullptr)
+                    run.chunk->RemoveRows(std::move(rows));
+            }
+        }
+
+        [[nodiscard]] std::vector<ChunkRun> GroupByChunk(const std::span<MutationItem> items)
+        {
+            std::vector<ChunkRun>                              runs;
+            std::vector<std::uint32_t>                         runOfItem(items.size());
+            std::unordered_map<ArchetypeChunk*, std::uint32_t> runByChunk;
+
+            std::uint32_t current    = 0;
+            bool          contiguous = true;
+
+            for (std::size_t i = 0; i < items.size(); ++i)
+            {
+                const auto& [archetype, chunk] = GetEntityIndex(items[i].entity);
+
+                if (runs.empty() || runs[current].chunk != chunk)
+                {
+                    const auto next         = static_cast<std::uint32_t>(runs.size());
+                    const auto [it, isNew] = runByChunk.try_emplace(chunk, next);
+                    if (isNew)
+                        runs.push_back({ .archetype = archetype, .chunk = chunk, .begin = 0, .count = 0 });
+                    else
+                        contiguous = false;
+                    current = it->second;
+                }
+
+                ++runs[current].count;
+                runOfItem[i] = current;
+            }
+
+            std::uint32_t begin = 0;
+            for (auto& run : runs)
+            {
+                run.begin = begin;
+                begin += run.count;
+            }
+
+            if (!contiguous)
+            {
+                std::vector<std::uint32_t> cursor(runs.size());
+                for (std::size_t i = 0; i < runs.size(); ++i)
+                    cursor[i] = runs[i].begin;
+
+                const std::vector<MutationItem> unordered(items.begin(), items.end());
+                for (std::size_t i = 0; i < unordered.size(); ++i)
+                    items[cursor[runOfItem[i]]++] = unordered[i];
+            }
+
+            return runs;
         }
 
         template <typename T>
@@ -733,7 +901,7 @@ namespace FREYR_NAMESPACE
         ArchetypeTransitions                                              mRootTransitions;
         PagedArray<EntityIndex>                                           mEntityIndexes;
         RwLock                                                            mEntityIndexesLock;
-        TaskQueue                                                         mPendingMutations;
+        MutationBuffer                                                    mPendingMutations;
         std::unordered_map<ComponentId, SnapshotCodec>                    mSnapshotCodecs;
         std::unordered_map<std::string, ComponentId>                      mSnapshotCodecsByName;
         skr::Arc<EntityManager>                                           mEntityManager;

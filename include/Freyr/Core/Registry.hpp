@@ -83,7 +83,7 @@ namespace FREYR_NAMESPACE
         {
             auto entity = mEntityManager->CreateEntity();
 
-            mComponentManager->AddComponents<Ts...>(entity, std::move(components)..., [](auto, Ts&...) {});
+            mComponentManager->AddComponents<Ts...>(entity, std::move(components)...);
 
             return entity;
         }
@@ -501,7 +501,7 @@ namespace FREYR_NAMESPACE
             requires(IsComponent<Ts> and ...)
         void AddComponents(const Entity entity, Ts... component)
         {
-            mComponentManager->AddComponents<Ts...>(entity, std::move(component)..., [](auto, Ts&...) {});
+            mComponentManager->AddComponents<Ts...>(entity, std::move(component)...);
         }
 
         /**

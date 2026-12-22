@@ -1,5 +1,8 @@
 #include "Freyr/Containers/ArchetypeChunk.hpp"
 
+#include <algorithm>
+#include <functional>
+
 namespace FREYR_NAMESPACE
 {
     ArchetypeChunk::ArchetypeChunk(const std::string_view        internalName,
@@ -97,6 +100,56 @@ namespace FREYR_NAMESPACE
         }
 
         InternalRemoveEntity(entity);
+    }
+
+    std::optional<std::uint32_t> ArchetypeChunk::FindRow(const Entity entity) const
+    {
+        const auto row = mRegisteredEntities.find(entity);
+        return row != LocalSparseSet<Entity>::npos ? std::optional { row } : std::nullopt;
+    }
+
+    size_t ArchetypeChunk::FreeRows() const
+    {
+        return IsFull() ? 0 : mFreyrOptions->ArchetypeChunkCapacity - mRegisteredEntities.size();
+    }
+
+    void ArchetypeChunk::AppendEntity(const Entity entity)
+    {
+        FREYR_ASSERT(!IsFull() && "Appending to a full chunk.");
+        mRegisteredEntities.insert(entity);
+    }
+
+    void ArchetypeChunk::MoveRows(const std::span<const std::uint32_t> rows,
+                                  const size_t                         to,
+                                  const ArchetypeChunk&                target) const
+    {
+        for (const auto component : mComponentArrays)
+        {
+            if (target.mComponentArrays.contains(component->GetComponentId()))
+                component->MoveRows(rows, to, target.mComponentArrays[component]);
+        }
+    }
+
+    void ArchetypeChunk::RemoveRows(std::vector<std::uint32_t> rows)
+    {
+        if (std::ranges::is_sorted(rows))
+            std::ranges::reverse(rows);
+        else
+            std::ranges::sort(rows, std::greater {});
+
+        const auto           oldCount = mRegisteredEntities.size();
+        std::vector<RowMove> moves;
+
+        for (const auto row : rows)
+        {
+            const auto last = static_cast<std::uint32_t>(mRegisteredEntities.lastIndex());
+            if (row != last)
+                moves.push_back({ .from = last, .to = row });
+            mRegisteredEntities.remove(mRegisteredEntities.at(row));
+        }
+
+        for (const auto component : mComponentArrays)
+            component->RemoveRows(moves, mRegisteredEntities.size(), oldCount);
     }
 
     void ArchetypeChunk::StartTasks()

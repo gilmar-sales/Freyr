@@ -62,6 +62,21 @@ namespace FREYR_NAMESPACE
             return chunk;
         }
 
+        [[nodiscard]] ArchetypeChunk* AcquireChunkWithSpace()
+        {
+            {
+                auto write = mLock.write();
+                for (auto remaining = mArchetypeChunks.size(); remaining > 0; --remaining)
+                {
+                    if (!mArchetypeChunks.front()->IsFull())
+                        return mArchetypeChunks.front();
+                    mArchetypeChunks.splice(mArchetypeChunks.end(), mArchetypeChunks, mArchetypeChunks.begin());
+                }
+            }
+
+            return CreateChunk();
+        }
+
         void CopyEntity(Entity from, Entity to);
 
         template <typename T>

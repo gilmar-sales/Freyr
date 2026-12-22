@@ -3,8 +3,10 @@
 #include "Freyr/Base/Component.hpp"
 #include "Freyr/Containers/SparseSet.hpp"
 
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <span>
 #include <vector>
 
 namespace FREYR_NAMESPACE
@@ -23,6 +25,12 @@ namespace FREYR_NAMESPACE
         operator size_t() const { return componentId; }
     };
 
+    struct RowMove
+    {
+        std::uint32_t from;
+        std::uint32_t to;
+    };
+
     class IComponentArray
     {
       public:
@@ -36,6 +44,9 @@ namespace FREYR_NAMESPACE
         virtual void CopyComponent(size_t from, size_t to, IComponentArray* componentArray) = 0;
         virtual void MoveComponent(size_t from, size_t to, IComponentArray* componentArray) = 0;
         virtual void Swap(size_t a, size_t b)                                               = 0;
+
+        virtual void MoveRows(std::span<const std::uint32_t> rows, size_t to, IComponentArray* componentArray) = 0;
+        virtual void RemoveRows(std::span<const RowMove> moves, size_t newCount, size_t oldCount)              = 0;
     };
 
     template <typename T>
@@ -121,6 +132,31 @@ namespace FREYR_NAMESPACE
         void Swap(const size_t a, const size_t b) override
         {
             std::swap(mComponents[a], mComponents[b]);
+        }
+
+        void MoveRows(const std::span<const std::uint32_t> rows, const size_t to,
+                      IComponentArray* componentArray) override
+        {
+            T* const source = mComponents.data();
+            T* const target = static_cast<ComponentArray*>(componentArray)->mComponents.data() + to;
+
+            for (size_t i = 0; i < rows.size(); ++i)
+                target[i] = std::move(source[rows[i]]);
+        }
+
+        void RemoveRows(const std::span<const RowMove> moves, const size_t newCount,
+                        const size_t oldCount) override
+        {
+            T* const components = mComponents.data();
+
+            for (const auto& [from, to] : moves)
+                components[to] = std::move(components[from]);
+
+            if constexpr (!std::is_trivially_destructible_v<T>)
+            {
+                for (size_t row = newCount; row < oldCount; ++row)
+                    components[row] = T {};
+            }
         }
 
       private:

@@ -197,30 +197,17 @@ graph TB
 
 ## Archetype migration
 
-When a component is added to or removed from an entity, `ComponentManager` queues a closure in
-`mPendingMutations`. When `ExecutePendingMutations()` runs (phase epilogue or `ExecuteTasks()`):
+When a component is added to or removed from an entity, `ComponentManager` appends a command to
+`mPendingMutations` (a `MutationBuffer`). When `ExecutePendingMutations()` runs (phase epilogue or
+`ExecuteTasks()`), commands are grouped by operation and source chunk, and each group is applied at once:
 
-1. **Compute the new signature** (add/remove bits)
-2. **Find or create** the target archetype (new columns are added to its chunks on creation)
-3. **Reserve a slot** in the target chunk via `AddEntity` and publish the new
-   `(archetype, chunk)` index immediately
-4. **Copy shared columns synchronously** with `MoveData` (swap-remove from the old chunk)
-5. **Apply the requested writes** (new component values) inline
+1. **Find the target archetype** through the transition cache (created on first use)
+2. **Append the entities** to target chunks and publish their new `(archetype, chunk)` index
+3. **Move shared columns** one column at a time (`MoveRows`)
+4. **Write the requested values** (new component values)
+5. **Compact the source chunk** with a single `RemoveRows`
 
-```cpp
-// Simplified: migration runs synchronously inside ExecutePendingMutations()
-auto signature = actualArchetype->GetSignature();
-// ... apply add/remove delta ...
-if (signature != actualArchetype->GetSignature()) {
-    skr::Arc<Archetype> newArchetype = FindOrCreateArchetype(signature);
-
-    auto* newChunk = newArchetype->AddEntity(entity);
-    entityIndex    = { newArchetype.get(), newChunk };
-
-    oldChunk->MoveData(entity, newChunk);  // copy shared columns, swap-remove from old chunk
-    // ... then ApplyComponents writes the new values into newChunk ...
-}
-```
+Order is kept between mutations of the same entity, but not between different entities.
 
 Only entity destruction (`EntitiesDestroyed`) defers the unregister onto the
 chunk task queue. Either way, go through `ExecuteTasks()` (or an update phase) before reading

@@ -9,7 +9,9 @@
 #include "Freyr/Meta/EntityOptionalInvoke.hpp"
 #include "Freyr/Meta/Iteration.hpp"
 
+#include <optional>
 #include <span>
+#include <vector>
 
 namespace FREYR_NAMESPACE
 {
@@ -226,6 +228,16 @@ namespace FREYR_NAMESPACE
         void CopyEntity(Entity from, Entity to, const ArchetypeChunk* chunk) const;
 
         void MoveData(Entity entity, const ArchetypeChunk* chunk);
+
+        [[nodiscard]] std::optional<std::uint32_t> FindRow(Entity entity) const;
+
+        [[nodiscard]] size_t FreeRows() const;
+
+        void AppendEntity(Entity entity);
+
+        void MoveRows(std::span<const std::uint32_t> rows, size_t to, const ArchetypeChunk& target) const;
+
+        void RemoveRows(std::vector<std::uint32_t> rows);
 
         void StartTasks();
 

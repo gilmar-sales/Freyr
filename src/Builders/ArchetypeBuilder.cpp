@@ -48,7 +48,7 @@ namespace FREYR_NAMESPACE
 
         for (const auto& function : mFunctions)
         {
-            function();
+            function(*mArchetype);
         }
 
         auto archetype = mRegistry->AddArchetype(mArchetype);

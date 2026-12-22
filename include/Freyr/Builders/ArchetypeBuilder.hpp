@@ -74,8 +74,8 @@ namespace FREYR_NAMESPACE
         template <typename... Components>
         ArchetypeBuilder& ForEach(auto&& f)
         {
-            mFunctions.push_back([this, callback = std::forward<decltype(f)>(f)]() mutable {
-                mArchetype->ForEach<Components...>("ArchetypeBuilder::ForEach", callback);
+            mFunctions.push_back([callback = std::forward<decltype(f)>(f)](Archetype& archetype) mutable {
+                archetype.ForEach<Components...>("ArchetypeBuilder::ForEach", callback);
             });
 
             return *this;
@@ -108,6 +108,6 @@ namespace FREYR_NAMESPACE
         skr::Arc<Registry>      mRegistry;
         skr::Arc<Archetype>     mArchetype;
 
-        std::vector<std::function<void()>> mFunctions;
+        std::vector<std::function<void(Archetype&)>> mFunctions;
     };
 } // namespace FREYR_NAMESPACE

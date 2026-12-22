@@ -437,3 +437,21 @@ TEST_F(ArchetypeBuilderSpec, BuildShouldKeepLiveEntitiesWhenReusingEmptyChunks)
     ASSERT_TRUE(mRegistry->TryGetComponents<PositionComponent>(
         survivor, [](PositionComponent& position) { ASSERT_EQ(position.x, 1.f); }));
 }
+
+TEST_F(ArchetypeBuilderSpec, ForEachCallbackShouldRunOnTheCopiedBuilder)
+{
+    int count = 0;
+
+    std::optional<fr::ArchetypeBuilder> original;
+    original.emplace(mRegistry->CreateArchetypeBuilder());
+    original->WithComponent(PositionComponent {})
+        .WithEntities(5)
+        .ForEach<PositionComponent>([&count](fr::Entity, PositionComponent&) { ++count; });
+
+    auto copy = *original;
+    original.emplace(mRegistry->CreateArchetypeBuilder());
+
+    copy.Build();
+
+    ASSERT_EQ(count, 5);
+}

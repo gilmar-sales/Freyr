@@ -220,6 +220,7 @@ namespace FREYR_NAMESPACE
         }
 
       protected:
+        friend class ArchetypeBuilder;
         friend class ComponentManager;
         friend class Registry;
 
@@ -275,15 +276,22 @@ namespace FREYR_NAMESPACE
 
         void MoveData(const skr::Arc<Archetype>& destination)
         {
-            for (auto chunk : mArchetypeChunks)
+            destination->mArchetypeChunks.splice(destination->mArchetypeChunks.end(), mArchetypeChunks);
+        }
+
+        void TakeEmptyChunks(Archetype& source, const size_t entityCount)
+        {
+            const size_t chunkCapacity = mFreyrOptions->ArchetypeChunkCapacity;
+            const size_t chunkCount    = (entityCount + chunkCapacity - 1) / chunkCapacity;
+
+            for (auto it = source.mArchetypeChunks.begin();
+                 it != source.mArchetypeChunks.end() && mArchetypeChunks.size() < chunkCount;)
             {
-                destination->mArchetypeChunks.push_back(chunk);
+                const auto current = it++;
+                if ((*current)->Count() == 0)
+                    mArchetypeChunks.splice(mArchetypeChunks.end(), source.mArchetypeChunks, current);
             }
-
-            destination->EnsureCapacity(Count() + destination->Count());
-
-            mArchetypeChunks.clear();
-        };
+        }
 
       private:
         ArchetypeChunk* CreateChunk()

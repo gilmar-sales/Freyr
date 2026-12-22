@@ -175,6 +175,11 @@ namespace FREYR_NAMESPACE
         return mComponentManager->AddArchetype(archetype);
     }
 
+    skr::Arc<Archetype> Registry::FindArchetype(const Signature& signature) const
+    {
+        return mComponentManager->FindArchetype(signature);
+    }
+
     bool Registry::UnregisterSystem(const SystemId systemId)
     {
         if (!mSystemManager->IsSystemRegistered(systemId))

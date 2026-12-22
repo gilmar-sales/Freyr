@@ -28,6 +28,10 @@ namespace FREYR_NAMESPACE
 
         FREYR_TRACE("FREYR", "ArchetypeBuilder::Build");
 
+        if (const auto existing = mRegistry->FindArchetype(mArchetype->GetSignature());
+            existing && existing != mArchetype)
+            mArchetype->TakeEmptyChunks(*existing, mEntityCount);
+
         mArchetype->EnsureCapacity(mEntityCount);
 
         for (auto i = 0; i < mEntityCount; i++)

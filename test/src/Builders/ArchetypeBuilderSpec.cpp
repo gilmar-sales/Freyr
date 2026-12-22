@@ -351,3 +351,89 @@ TEST_F(ArchetypeBuilderSpec, ForEachCallbackSurvivesWhenBuildIsDeferred)
     ASSERT_NE(archetype, nullptr);
     ASSERT_EQ(count, 5);
 }
+
+TEST_F(ArchetypeBuilderSpec, BuildShouldReuseEmptyChunksAfterEntitiesAreDestroyed)
+{
+    constexpr int kEntityCount = 1000;
+
+    const auto build = [&](const float value) {
+        return mRegistry->CreateArchetypeBuilder()
+            .WithComponent(PositionComponent { .x = value, .y = value })
+            .WithEntities(kEntityCount)
+            .Build();
+    };
+
+    const auto archetype  = build(0.f);
+    const auto chunkCount = archetype->ChunkCount();
+
+    for (int cycle = 1; cycle <= 5; ++cycle)
+    {
+        std::vector<fr::Entity> entities;
+        archetype->GetRegisteredEntities(entities);
+        for (const auto entity : entities)
+            mRegistry->DestroyEntity(entity);
+        mRegistry->ExecuteTasks();
+        ASSERT_EQ(archetype->Count(), 0);
+
+        ASSERT_EQ(build(static_cast<float>(cycle)), archetype);
+
+        ASSERT_EQ(archetype->Count(), kEntityCount);
+        ASSERT_EQ(archetype->ChunkCount(), chunkCount);
+
+        entities.clear();
+        archetype->GetRegisteredEntities(entities);
+        for (const auto entity : entities)
+        {
+            ASSERT_TRUE(mRegistry->TryGetComponents<PositionComponent>(
+                entity, [&](PositionComponent& position) { ASSERT_EQ(position.x, cycle); }));
+        }
+    }
+}
+
+TEST_F(ArchetypeBuilderSpec, BuildShouldNotAllocateExtraChunksWhenArchetypeHasLiveEntities)
+{
+    const auto build = [&] {
+        return mRegistry->CreateArchetypeBuilder()
+            .WithComponent(PositionComponent {})
+            .WithEntities(1020)
+            .Build();
+    };
+
+    const auto archetype = build();
+    ASSERT_EQ(archetype->ChunkCount(), 10);
+
+    build();
+
+    ASSERT_EQ(archetype->Count(), 2040);
+    ASSERT_EQ(archetype->ChunkCount(), 20);
+}
+
+TEST_F(ArchetypeBuilderSpec, BuildShouldKeepLiveEntitiesWhenReusingEmptyChunks)
+{
+    const auto archetype = mRegistry->CreateArchetypeBuilder()
+                               .WithComponent(PositionComponent { .x = 1.f })
+                               .WithEntities(306)
+                               .Build();
+    ASSERT_EQ(archetype->ChunkCount(), 3);
+
+    std::vector<fr::Entity> entities;
+    archetype->GetRegisteredEntities(entities);
+    const auto survivor = entities.front();
+    for (const auto entity : entities)
+        if (entity != survivor)
+            mRegistry->DestroyEntity(entity);
+    mRegistry->ExecuteTasks();
+
+    int visited = 0;
+    mRegistry->CreateArchetypeBuilder()
+        .WithComponent(PositionComponent { .x = 2.f })
+        .WithEntities(204)
+        .ForEach<PositionComponent>([&](fr::Entity, PositionComponent&) { ++visited; })
+        .Build();
+
+    ASSERT_EQ(visited, 204);
+    ASSERT_EQ(archetype->Count(), 205);
+    ASSERT_EQ(archetype->ChunkCount(), 3);
+    ASSERT_TRUE(mRegistry->TryGetComponents<PositionComponent>(
+        survivor, [](PositionComponent& position) { ASSERT_EQ(position.x, 1.f); }));
+}

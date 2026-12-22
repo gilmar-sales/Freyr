@@ -683,6 +683,8 @@ namespace FREYR_NAMESPACE
       protected:
         skr::Arc<Archetype> AddArchetype(const skr::Arc<Archetype>& archetype) const;
 
+        [[nodiscard]] skr::Arc<Archetype> FindArchetype(const Signature& signature) const;
+
         friend class ArchetypeBuilder;
         friend class SnapshotWriter;
         friend class SnapshotReader;

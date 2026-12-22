@@ -343,6 +343,12 @@ namespace FREYR_NAMESPACE
             return clone;
         }
 
+        [[nodiscard]] skr::Arc<Archetype> FindArchetype(const Signature& signature) const
+        {
+            const auto it = mArchetypesBySignature.find(signature);
+            return it != mArchetypesBySignature.end() ? it->second : nullptr;
+        }
+
         skr::Arc<Archetype> AddArchetype(skr::Arc<Archetype> archetype)
         {
             FREYR_TRACE("FREYR", "ComponentManager::AddArchetype");

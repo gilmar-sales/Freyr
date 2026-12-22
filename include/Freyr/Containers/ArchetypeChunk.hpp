@@ -314,7 +314,9 @@ namespace FREYR_NAMESPACE
         alignas(64) std::atomic<int> mLocalTaskCounter;
         alignas(64) skr::Arc<TaskCounter> mTaskCounter;
 
-        rigtorp::UnboundedMPMCQueue<Task> mQueue;
+        static constexpr std::size_t kTaskSegmentCapacity = 16;
+
+        rigtorp::UnboundedMPMCQueue<Task, kTaskSegmentCapacity> mQueue;
 
         skr::Arc<ThreadPool>   mThreadPool;
         skr::Arc<FreyrOptions> mFreyrOptions;

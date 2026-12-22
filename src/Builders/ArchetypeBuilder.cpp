@@ -32,18 +32,22 @@ namespace FREYR_NAMESPACE
             existing && existing != mArchetype)
             mArchetype->TakeEmptyChunks(*existing, mEntityCount);
 
+        mRegistry->mComponentManager->BindLocations(*mArchetype);
         mArchetype->EnsureCapacity(mEntityCount);
 
-        for (auto i = 0; i < mEntityCount; i++)
+        for (std::size_t created = 0; created < mEntityCount;)
         {
-            const auto entity = mEntityManager->CreateEntity();
+            auto* const chunk    = mArchetype->AcquireChunkWithSpace();
+            const auto  firstRow = chunk->Count();
+            const auto  count    = std::min(chunk->FreeRows(), mEntityCount - created);
 
-            const auto chunk = mArchetype->AddEntity(entity);
+            for (std::size_t i = 0; i < count; ++i)
+                chunk->AppendEntity(mEntityManager->CreateEntity());
 
             for (const auto& componentRegistration : mComponentsRegistrations)
-            {
-                componentRegistration.f(chunk, entity);
-            }
+                componentRegistration.f(*chunk, firstRow);
+
+            created += count;
         }
 
         for (const auto& function : mFunctions)

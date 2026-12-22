@@ -152,7 +152,7 @@ chunk `StartTasks` + drain → `MutationAggregator::Flush` + drain.
 The `ComponentManager` maintains:
 
 - A **flat list of `Archetype`** shared pointers
-- A **`std::vector<EntityIndex>`** mapping each entity ID to its current `(Archetype*, ArchetypeChunk*)`
+- An **`EntityLocations`** table (`PagedArray`) mapping each entity ID to its current `{ArchetypeChunk*, row}`
 
 When a component is added or removed, `ComponentManager`:
 

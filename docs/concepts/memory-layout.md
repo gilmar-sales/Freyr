@@ -41,7 +41,7 @@ graph TB
         direction TB
         POS["ComponentArray&lt;Position&gt;<br/>[p0, p1, p2, ..., p511]<br/>← 512 × sizeof(Position) contiguous"]
         VEL["ComponentArray&lt;Velocity&gt;<br/>[v0, v1, v2, ..., v511]<br/>← 512 × sizeof(Velocity) contiguous"]
-        ENT["LocalSparseSet&lt;Entity&gt;<br/>[e0, e1, e2, ..., e511]<br/>← entity IDs, dense storage"]
+        ENT["std::vector&lt;Entity&gt;<br/>[e0, e1, e2, ..., e511]<br/>← entity IDs, dense storage"]
     end
 
     C0 --> ChunkDetail
@@ -54,26 +54,35 @@ A single `ArchetypeChunk` owns:
 
 - **One `ComponentArray<T>` per registered component type** — `std::vector<T>` contiguous storage,
   pre-sized to the chunk capacity
-- **A `LocalSparseSet<Entity>`** — entity IDs in a dense array sharing the chunk's index space
-  (index `i` is the same entity in every column; the unlocked variant is used because a chunk is
-  drained by at most one worker at a time)
+- **A `std::vector<Entity>`** — entity IDs sharing the chunk's index space (row `i` is the same
+  entity in every column)
+- **A column table** — component id → data pointer, so finding a column is one array read
 
 ```
 Offset 0:   ComponentArray<Position>   → 512 × sizeof(Position)  = contiguous
 Offset N:   ComponentArray<Velocity>   → 512 × sizeof(Velocity)  = contiguous
 Offset M:   ComponentArray<Health>     → 512 × sizeof(Health)    = contiguous
 ...
-Offset Z:   SparseSet<Entity>          → dense vector of entity IDs
+Offset Z:   std::vector<Entity>        → entity IDs
 ```
+
+---
+
+## Entity locations
+
+`ComponentManager` keeps one table for the whole world, `EntityLocations`, mapping each entity ID to its
+`{chunk, row}`. `GetComponent` / `TryGetComponents` read that entry, then the chunk's column table, then the
+component itself. The table is a `PagedArray` with 2 MiB pages aligned to 2 MiB, so the OS can use huge
+pages; without them, random access is dominated by TLB misses.
+
+Removing a row swaps the last row into its place and updates the location of the entity that moved.
 
 ---
 
 ## The SparseSet data structure
 
-Freyr uses a `SparseSet<T>` for entity storage within each chunk (chunks use the lock-free
-`LocalSparseSet` alias — a chunk is drained by at most one worker at a time, so no locking is
-needed). This is **not** the same as an archetype —
-it's an implementation detail of `ArchetypeChunk`.
+`SparseSet<T>` is used for sets of ids outside the chunks, such as entities queued for destruction and
+registered components (`LocalSparseSet` is the unlocked variant).
 
 ```mermaid
 graph LR

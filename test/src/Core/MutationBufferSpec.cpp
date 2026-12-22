@@ -228,3 +228,65 @@ TEST_F(MutationBufferSpec, OverAlignedComponentsShouldKeepAlignmentAndValues)
         ASSERT_FLOAT_EQ(component.value, static_cast<float>(i));
     }
 }
+
+TEST_F(MutationBufferSpec, EntityLocationsShouldMatchChunkRowsAfterMixedChanges)
+{
+    std::mt19937            random(7);
+    std::vector<fr::Entity> entities;
+    for (int i = 0; i < 3000; ++i)
+        entities.push_back(mRegistry->CreateEntity(PositionComponent { .x = static_cast<float>(i) }));
+    mRegistry->ExecuteTasks();
+
+    for (int round = 0; round < 15; ++round)
+    {
+        std::ranges::shuffle(entities, random);
+        for (int i = 0; i < 100; ++i)
+        {
+            mRegistry->DestroyEntity(entities.back());
+            entities.pop_back();
+        }
+        for (int i = 0; i < 400; ++i)
+        {
+            if (i % 2 == 0)
+                mRegistry->AddComponent(entities[i], VelocityComponent {});
+            else
+                mRegistry->RemoveComponent<VelocityComponent>(entities[i]);
+        }
+        mRegistry->ExecuteTasks();
+
+        entities.push_back(mRegistry->Clone(entities.front()));
+        mRegistry->CreateArchetypeBuilder().WithComponent(PositionComponent { .x = -1.f }).WithEntities(130).Build();
+
+        std::size_t located = 0;
+        mComponentManager->ForEachArchetype([&](fr::Archetype* archetype) {
+            archetype->ForEachChunk([&](fr::ArchetypeChunk* chunk) {
+                ASSERT_EQ(chunk->GetArchetype(), archetype);
+                for (std::size_t row = 0; row < chunk->Count(); ++row)
+                {
+                    const auto entity = chunk->GetEntityAt(row);
+                    ASSERT_EQ(chunk->FindRow(entity), row);
+                    ASSERT_EQ(mComponentManager->GetEntityIndex(entity).archetypeChunk, chunk);
+                    ASSERT_EQ(&mComponentManager->GetComponent<PositionComponent>(entity),
+                              &chunk->GetComponentAt<PositionComponent>(row));
+                    ++located;
+                }
+            });
+        });
+        ASSERT_EQ(located, entities.size() + 130u * (round + 1));
+    }
+}
+
+TEST_F(MutationBufferSpec, LookupsShouldFailForDestroyedAndUnknownEntities)
+{
+    const auto entity = mRegistry->CreateEntity(PositionComponent {});
+    mRegistry->ExecuteTasks();
+    mRegistry->DestroyEntity(entity);
+    mRegistry->ExecuteTasks();
+
+    for (const auto missing : { entity, fr::Entity { 3'000'000 }, fr::NullEntity })
+    {
+        ASSERT_FALSE(mRegistry->HasComponent<PositionComponent>(missing));
+        ASSERT_FALSE(mRegistry->TryGetComponents<PositionComponent>(missing, [](PositionComponent&) {}));
+        ASSERT_EQ(mComponentManager->GetEntityIndex(missing).archetype, nullptr);
+    }
+}

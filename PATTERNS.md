@@ -6,13 +6,13 @@ Patterns actually used in the codebase, with where they live. Follow them when e
 
 ### Storage layout (archetype → chunk → SoA columns)
 - **Archetype** (`Containers/Archetype.hpp`) = unique component `Signature`. Owns a list of fixed-capacity **chunks** (`FreyrOptions::ArchetypeChunkCapacity`, default 512).
-- **ArchetypeChunk** (`Containers/ArchetypeChunk.hpp`) = Structure-of-Arrays: one `ComponentArray<T>` (a `std::vector<T>` pre-sized to chunk capacity) per component type + a `LocalSparseSet<Entity>` whose dense array shares the same index space as every column. Index `i` is the same entity in all columns.
+- **ArchetypeChunk** (`Containers/ArchetypeChunk.hpp`) = Structure-of-Arrays: one `ComponentArray<T>` (a `std::vector<T>` pre-sized to chunk capacity) per component type + a `std::vector<Entity>` that shares the same index space as every column. Index `i` is the same entity in all columns.
 - **Iteration hoists column base pointers** once per chunk (`std::make_tuple(&GetComponent<Ts>(0)...)`) and then walks `index` linearly (`meta::invoke_at_component_pointers`). New iteration paths must do the same, never per-entity `GetComponent` lookups.
 - **Spans/views over columns**: `ChunkView` / `GetComponentSpan<T>()` / `GetEntitiesSpan()` expose raw contiguous data for batch/SIMD-friendly processing.
 
 ### Entity model
 - `Entity` is a dense `uint32_t` index; `EntityHandle {entity, generation}` is the only safe long-lived reference (stale-handle detection via per-slot generation counters in `EntityManager`).
-- `ComponentManager::mEntityIndexes` is a `PagedArray` (pages of 64 Ki, allocated on demand, never moved): entity → `{Archetype*, ArchetypeChunk*}` in O(1), no hashing.
+- `ComponentManager::mLocations` is a `PagedArray` (2 MiB pages, allocated on demand, never moved): entity → `{ArchetypeChunk*, row}` in O(1), no hashing.
 - IDs are recycled through an unbounded lock-free MPMC free-list (`rigtorp::UnboundedMPMCQueue`); `mAlive` / `mGenerations` are `PagedArray`s of atomics.
 
 ### Removal & migration

@@ -13,7 +13,7 @@ Patterns actually used in the codebase, with where they live. Follow them when e
 ### Entity model
 - `Entity` is a dense `uint32_t` index; `EntityHandle {entity, generation}` is the only safe long-lived reference (stale-handle detection via per-slot generation counters in `EntityManager`).
 - `ComponentManager::mLocations` is a `PagedArray` (2 MiB pages, allocated on demand, never moved): entity → `{ArchetypeChunk*, row}` in O(1), no hashing.
-- IDs are recycled through an unbounded lock-free MPMC free-list (`rigtorp::UnboundedMPMCQueue`); `mAlive` / `mGenerations` are `PagedArray`s of atomics.
+- IDs are recycled through a locked FIFO list in blocks: 64 per thread for `CreateEntity`, whole batches for `CreateEntities` / `DestroyEntities`; `mAlive` / `mGenerations` are `PagedArray`s of atomics.
 
 ### Removal & migration
 - **Swap-and-pop** everywhere (SparseSet dense array, `ComponentArray::Remove`): O(1), keeps arrays dense, does **not** preserve order — never rely on iteration order.

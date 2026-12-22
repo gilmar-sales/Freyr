@@ -158,10 +158,7 @@ namespace FREYR_NAMESPACE
 
         mThreadPool->WaitForAllTasks();
 
-        for (auto entity : mEntitiesToDestroy)
-        {
-            mEntityManager->DestroyEntity(entity);
-        }
+        mEntityManager->DestroyEntities(mEntitiesToDestroy.getDense());
 
         mEntitiesToDestroy.clear();
         FREYR_TRACE_END("FREYR");

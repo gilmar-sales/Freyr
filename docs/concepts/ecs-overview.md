@@ -202,8 +202,8 @@ Store `EntityHandle` in components (targets, owners), not raw `Entity`.
     validate with `IsAlive(EntityHandle)`.
 
 !!! tip "Entity recycling"
-    Destroyed entity IDs are recycled via a lock-free MPMC queue after deferred destruction finishes
-    (chunk remove tasks drain, then the ID returns to the free list with a bumped generation).
+    Destroyed entity IDs are recycled through a thread-safe list after deferred destruction finishes
+    (chunk remove tasks drain, then the ID returns to the list with a bumped generation).
 
 
 ## When to use ECS

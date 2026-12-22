@@ -224,3 +224,82 @@ TEST_F(EntityManagerSpec, IsAliveShouldBeSafeUnderParallelCreate)
     for (const auto entity : created)
         ASSERT_TRUE(mEntityManager->IsAlive(entity));
 }
+
+TEST_F(EntityManagerSpec, CreateEntitiesShouldReuseRecycledIdsBeforeIssuingNewOnes)
+{
+    std::vector<fr::Entity> entities(200);
+    mEntityManager->CreateEntities(entities);
+    for (fr::Entity i = 0; i < 200; ++i)
+        ASSERT_EQ(entities[i], i);
+
+    const auto stale = mEntityManager->HandleOf(entities[0]);
+    mEntityManager->DestroyEntities(std::span(entities).first(150));
+    ASSERT_FALSE(mEntityManager->IsAlive(stale));
+    ASSERT_TRUE(mEntityManager->IsAlive(entities[150]));
+
+    std::vector<fr::Entity> created(170);
+    mEntityManager->CreateEntities(created);
+
+    for (fr::Entity i = 0; i < 150; ++i)
+        ASSERT_EQ(created[i], i);
+    for (fr::Entity i = 150; i < 170; ++i)
+        ASSERT_EQ(created[i], i + 50);
+    for (const auto entity : created)
+        ASSERT_TRUE(mEntityManager->IsAlive(entity));
+    ASSERT_FALSE(mEntityManager->IsAlive(stale));
+    ASSERT_EQ(mEntityManager->LivingEntities(), 220u);
+}
+
+TEST_F(EntityManagerSpec, EntityIdsShouldStayUniqueWhileThreadsCreateAndDestroy)
+{
+    constexpr std::size_t kThreads = 80;
+    constexpr int         kRounds  = 40;
+    constexpr std::size_t kMaxIds  = 1u << 20;
+
+    const auto        owned = std::make_unique<std::atomic<bool>[]>(kMaxIds);
+    std::atomic<int>  duplicates { 0 };
+    std::atomic<bool> start { false };
+
+    std::vector<std::jthread> threads;
+    for (std::size_t t = 0; t < kThreads; ++t)
+    {
+        threads.emplace_back([&, t] {
+            start.wait(false);
+            for (int round = 0; round < kRounds; ++round)
+            {
+                std::vector<fr::Entity> held(100);
+                if ((t + round) % 2 == 0)
+                    mEntityManager->CreateEntities(held);
+                else
+                    for (auto& entity : held)
+                        entity = mEntityManager->CreateEntity();
+
+                for (const auto entity : held)
+                    if (entity >= kMaxIds || owned[entity].exchange(true))
+                        ++duplicates;
+                for (const auto entity : held)
+                    if (entity < kMaxIds)
+                        owned[entity].store(false);
+
+                mEntityManager->DestroyEntities(held);
+            }
+        });
+    }
+    start.store(true);
+    start.notify_all();
+    threads.clear();
+
+    ASSERT_EQ(duplicates.load(), 0);
+}
+
+TEST_F(EntityManagerSpec, RecycledIdsReservedByFinishedThreadsShouldBeReused)
+{
+    std::vector<fr::Entity> entities(64);
+    mEntityManager->CreateEntities(entities);
+    mEntityManager->DestroyEntities(entities);
+
+    for (int i = 0; i < 64; ++i)
+        std::jthread([&] { ASSERT_LT(mEntityManager->CreateEntity(), 64u); }).join();
+
+    ASSERT_EQ(mEntityManager->LivingEntities(), 64u);
+}

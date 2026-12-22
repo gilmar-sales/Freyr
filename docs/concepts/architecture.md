@@ -72,7 +72,7 @@ graph TB
         subgraph Managers["Managers"]
             direction TB
             CM["ComponentManager<br/>- Archetype list<br/>- Entity→Archetype map<br/>- Component registration"]
-            EM["EntityManager<br/>- Entity generation<br/>- MPMC free list"]
+            EM["EntityManager<br/>- Entity generation<br/>- Recycled id list"]
             SM["SystemManager<br/>- Pipeline list<br/>- System factory map"]
             EVM["EventManager<br/>- Publisher map<br/>- Pending listener queues"]
             HM["HierarchyManager<br/>- Parent/children side-table<br/>- ParentDepth buckets"]
@@ -354,45 +354,42 @@ centralises the `if constexpr` split:
 
 The `EntityManager` uses:
 
-- A **`rigtorp::UnboundedMPMCQueue<Entity>`** (lock-free multi-producer/multi-consumer queue that grows by segments) for recycled IDs
+- A **locked list of recycled IDs**, handed out oldest first. Each thread reserves blocks of 64, so creating entities one by one rarely takes the lock
 - **`PagedArray`** storage for per-entity generations and alive flags, so the entity count is not capped by a configuration value
 - An **`std::atomic<Entity>`** counter for new entity generation
 
 When `CreateEntity()` is called on `EntityManager`:
 
-1. Try to pop from the free list (MPMC queue) → fast path for recycled IDs
+1. Take the next ID from the calling thread's block, refilling it from the recycled list when empty
 2. If empty, atomically increment the living count → new sequential ID. Pages for the new ID are allocated on demand.
 
 When `Registry::DestroyEntity()` is called:
 
 1. The entity is queued for deferred destruction (end of the update phase)
 2. Component removal is enqueued as one task per affected chunk, covering all its destroyed entities
-3. After chunk tasks drain, the ID is pushed onto the free list for reuse
+3. After chunk tasks drain, all destroyed IDs are appended to the recycled list at once
 
 ```cpp
 Entity CreateEntity() {
-    if (Entity entity; mAvailableEntities.try_pop(entity))
+    if (Entity entity; TryRecycle(entity))   // per-thread block, refilled under the lock
     {
         mAlive.Ensure(entity).store(1, std::memory_order_release);
-        return entity;                // recycled ID, same generation+1 as when destroyed
+        return entity;                       // generation was bumped when it was destroyed
     }
     // living count is a high-water mark; a page is created the first time an ID is used
-    entity = mLivingEntityCount++;
+    const Entity entity = mLivingEntityCount.fetch_add(1, std::memory_order_relaxed);
     mGenerations.Ensure(entity);
     mAlive.Ensure(entity).store(1, std::memory_order_release);
     return entity;
 }
-
-void DestroyEntity(Entity entity) {
-    mAlive.Find(entity)->store(0, std::memory_order_release);
-    mGenerations.Ensure(entity).fetch_add(1, std::memory_order_acq_rel);  // stale handles fail IsAlive
-    mAvailableEntities.push(entity);  // return to pool (after deferred destroy completes)
-}
 ```
+
+`CreateEntities(span)` and `DestroyEntities(span)` handle many entities with one lock acquisition and, for new
+IDs, one atomic increment. `ArchetypeBuilder` and deferred destruction use them.
 
 !!! note "Recycle timing"
     IDs are not recycled in the same instant `Registry::DestroyEntity` returns. Structural remove runs
-    asynchronously on the chunk queue; the free-list push happens only after `WaitForAllTasks`, so a
+    asynchronously on the chunk queue; the IDs are recycled only after `WaitForAllTasks`, so a
     recycled ID cannot collide with an in-flight remove.
 
 ---

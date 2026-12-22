@@ -261,6 +261,8 @@ namespace FREYR_NAMESPACE
 
         void AppendEntity(Entity entity);
 
+        void AppendEntities(std::span<const Entity> entities);
+
         void MoveRows(std::span<const std::uint32_t> rows, size_t to, const ArchetypeChunk& target) const;
 
         void RemoveRow(std::uint32_t row);

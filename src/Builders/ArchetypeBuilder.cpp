@@ -35,14 +35,16 @@ namespace FREYR_NAMESPACE
         mRegistry->mComponentManager->BindLocations(*mArchetype);
         mArchetype->EnsureCapacity(mEntityCount);
 
+        std::vector<Entity> entities;
         for (std::size_t created = 0; created < mEntityCount;)
         {
             auto* const chunk    = mArchetype->AcquireChunkWithSpace();
             const auto  firstRow = chunk->Count();
             const auto  count    = std::min(chunk->FreeRows(), mEntityCount - created);
 
-            for (std::size_t i = 0; i < count; ++i)
-                chunk->AppendEntity(mEntityManager->CreateEntity());
+            entities.resize(count);
+            mEntityManager->CreateEntities(entities);
+            chunk->AppendEntities(entities);
 
             for (const auto& componentRegistration : mComponentsRegistrations)
                 componentRegistration.f(*chunk, firstRow);

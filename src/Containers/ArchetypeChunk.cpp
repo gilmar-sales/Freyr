@@ -124,6 +124,17 @@ namespace FREYR_NAMESPACE
         mEntities.push_back(entity);
     }
 
+    void ArchetypeChunk::AppendEntities(const std::span<const Entity> entities)
+    {
+        FREYR_ASSERT(entities.size() <= FreeRows() && "Appending more entities than the chunk can hold.");
+
+        auto row = static_cast<std::uint32_t>(mEntities.size());
+        for (const Entity entity : entities)
+            mLocations->Ensure(entity) = { .chunk = this, .row = row++ };
+
+        mEntities.insert(mEntities.end(), entities.begin(), entities.end());
+    }
+
     void ArchetypeChunk::MoveRows(const std::span<const std::uint32_t> rows,
                                   const size_t                         to,
                                   const ArchetypeChunk&                target) const

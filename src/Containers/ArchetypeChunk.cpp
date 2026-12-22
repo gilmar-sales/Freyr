@@ -137,8 +137,11 @@ namespace FREYR_NAMESPACE
 
     void ArchetypeChunk::InternalRemoveEntity(const Entity entity)
     {
-        const size_t indexToRemove = mRegisteredEntities.getIndex(entity);
-        const size_t lastIndex     = mRegisteredEntities.size() - 1;
+        const auto indexToRemove = mRegisteredEntities.find(entity);
+        if (indexToRemove == LocalSparseSet<Entity>::npos)
+            return;
+
+        const size_t lastIndex = mRegisteredEntities.size() - 1;
 
         for (const auto componentArray : mComponentArrays)
         {

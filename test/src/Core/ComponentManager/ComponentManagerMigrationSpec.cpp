@@ -838,3 +838,19 @@ struct LateRegisteredPluginComponent
 {
     int value = 0;
 };
+
+TEST_F(ComponentManagerSpec, DestroyingEntityThatLostItsLastComponentShouldNotCorruptOthers)
+{
+    const auto first  = mRegistry->CreateEntity(PositionComponent { .x = 1.f });
+    const auto second = mRegistry->CreateEntity(PositionComponent { .x = 2.f });
+    const auto third  = mRegistry->CreateEntity(PositionComponent { .x = 3.f });
+    mRegistry->ExecuteTasks();
+
+    mRegistry->RemoveComponent<PositionComponent>(third);
+    mRegistry->DestroyEntity(third);
+    mRegistry->ExecuteTasks();
+
+    ASSERT_FALSE(mRegistry->IsAlive(third));
+    ASSERT_FLOAT_EQ(mComponentManager->GetComponent<PositionComponent>(first).x, 1.f);
+    ASSERT_FLOAT_EQ(mComponentManager->GetComponent<PositionComponent>(second).x, 2.f);
+}

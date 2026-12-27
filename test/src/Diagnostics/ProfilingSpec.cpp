@@ -196,6 +196,26 @@ TEST_F(ProfilingSpec, WorkerLaneTracksAreRegisteredAndChunkTasksRecorded)
     EXPECT_TRUE(TraceContains(trace, "ProfilingSpec::WorkerChunkB"));
 }
 
+TEST_F(ProfilingSpec, ExternalTracksAreRecordedOnlyWhileTracing)
+{
+    EXPECT_FALSE(fr::FreyrIsTracing());
+
+    mRegistry->BeginProfiling();
+    mRegistry->Update(0.016f);
+    EXPECT_TRUE(fr::FreyrIsTracing());
+
+    const auto begin = fr::FreyrTraceNowNs();
+    fr::FreyrNameTraceTrack(1000, "ProfilingSpec::Lane");
+    fr::FreyrTraceSlice("USER", "ProfilingSpec::External", 1000, begin, begin + 1'000'000);
+    mRegistry->EndProfiling();
+    EXPECT_FALSE(fr::FreyrIsTracing());
+
+    const auto trace = FindNewTraceFile(mTracesBefore, mTraceDir);
+    ASSERT_FALSE(trace.empty());
+    EXPECT_TRUE(TraceContains(trace, "ProfilingSpec::Lane"));
+    EXPECT_TRUE(TraceContains(trace, "ProfilingSpec::External"));
+}
+
 TEST_F(ProfilingSpec, FusedEachAsyncKeepsBatchingUnderProfiling)
 {
     const auto entity = mRegistry->CreateEntity(PositionComponent { .x = 1.f, .y = 0.f },

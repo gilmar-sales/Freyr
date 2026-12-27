@@ -2,6 +2,10 @@
 
 #include "Freyr/Export.hpp"
 
+#ifndef FREYR_NAMESPACE
+    #define FREYR_NAMESPACE fr
+#endif
+
 #include <cstdint>
 #include <cstddef>
 #include <memory>
@@ -12,6 +16,9 @@ namespace perfetto
 }
 
 #ifdef FREYR_PROFILING
+
+    /// Present when slices can be recorded on tracks of their own, with explicit timestamps.
+    #define FREYR_HAS_EXTERNAL_TRACKS 1
 
 namespace FREYR_NAMESPACE
 {
@@ -38,6 +45,22 @@ namespace FREYR_NAMESPACE
 
     FR_API void FreyrRegisterMainThreadTrack();
     FR_API void FreyrRegisterWorkerTracks(std::size_t workerCount);
+
+    /// True while a tracing session is recording.
+    [[nodiscard]] FR_API bool FreyrIsTracing();
+    /// Current time on the trace clock, in nanoseconds.
+    [[nodiscard]] FR_API std::uint64_t FreyrTraceNowNs();
+    /// Names a track. Ids must not collide with the thread lanes (0..worker count). Call it
+    /// while tracing: the name belongs to the running session.
+    FR_API void FreyrNameTraceTrack(std::uint64_t trackId, const char* name);
+    /**
+     * @brief Records a finished slice measured outside Freyr, e.g. GPU pass times.
+     *
+     * beginNs and endNs are on the FreyrTraceNowNs() clock. Slices of one track must nest or be
+     * disjoint. No-op when no session is recording.
+     */
+    FR_API void FreyrTraceSlice(const char* category, const char* name, std::uint64_t trackId,
+                                std::uint64_t beginNs, std::uint64_t endNs);
 
     FR_API std::unique_ptr<perfetto::TracingSession> FreyrStartTracingSession();
     FR_API void FreyrStopTracingSession(perfetto::TracingSession& session);

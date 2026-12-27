@@ -108,6 +108,40 @@ namespace FREYR_NAMESPACE
         }
     }
 
+    bool FreyrIsTracing()
+    {
+        return TRACE_EVENT_CATEGORY_ENABLED("USER");
+    }
+
+    std::uint64_t FreyrTraceNowNs()
+    {
+        return perfetto::TrackEvent::GetTraceTimeNs();
+    }
+
+    void FreyrNameTraceTrack(std::uint64_t trackId, const char* name)
+    {
+        const auto track      = MakeLaneTrack(trackId);
+        auto       descriptor = track.Serialize();
+        descriptor.set_name(name);
+        perfetto::TrackEvent::SetTrackDescriptor(track, descriptor);
+    }
+
+    void FreyrTraceSlice(const char* category, const char* name, std::uint64_t trackId,
+                         std::uint64_t beginNs, std::uint64_t endNs)
+    {
+        const auto track = MakeLaneTrack(trackId);
+        if (IsUserCategory(category))
+        {
+            TRACE_EVENT_BEGIN("USER", perfetto::DynamicString { name }, track, beginNs);
+            TRACE_EVENT_END("USER", track, endNs);
+        }
+        else
+        {
+            TRACE_EVENT_BEGIN("FREYR", perfetto::DynamicString { name }, track, beginNs);
+            TRACE_EVENT_END("FREYR", track, endNs);
+        }
+    }
+
     std::unique_ptr<perfetto::TracingSession> FreyrStartTracingSession()
     {
         auto args = perfetto::TracingInitArgs();

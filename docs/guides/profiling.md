@@ -56,6 +56,26 @@ void Run() override {
 
 ---
 
+## External tracks
+
+Time measured outside Freyr (a renderer's frame phases, GPU timestamp queries) can be written into
+the same trace, on tracks of its own, with explicit timestamps on the `FreyrTraceNowNs()` clock:
+
+```cpp
+#ifdef FREYR_HAS_EXTERNAL_TRACKS
+if (fr::FreyrIsTracing())
+{
+    fr::FreyrNameTraceTrack(1000, "GPU");
+    fr::FreyrTraceSlice("USER", "Shadows", 1000, beginNs, endNs);
+}
+#endif
+```
+
+Track ids must not collide with the thread lanes (`0..ThreadCount`). Slices of one track must nest
+or be disjoint.
+
+---
+
 ## Viewing the trace
 
 1. Open [ui.perfetto.dev](https://ui.perfetto.dev) in Chrome or Edge

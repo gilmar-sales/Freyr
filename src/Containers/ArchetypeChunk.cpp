@@ -10,14 +10,32 @@ namespace FREYR_NAMESPACE
                                    const skr::Arc<ThreadPool>&   taskManager,
                                    const skr::Arc<TaskCounter>&  taskCounter,
                                    Archetype* const              archetype,
-                                   skr::Arc<EntityLocations>     locations) :
+                                   skr::Arc<EntityLocations>     locations,
+                                   const size_t                  capacity) :
         mLocalTaskCounter(0), mTaskCounter(taskCounter), mThreadPool(taskManager),
         mFreyrOptions(freyrOptions), mArchetype(archetype), mLocations(std::move(locations)),
-        mInternalName(internalName)
+        mInternalName(internalName),
+        mCapacity(capacity != 0 ? capacity : freyrOptions->ArchetypeChunkCapacity)
     {
         if (!mLocations)
             mLocations = skr::MakeArc<EntityLocations>();
-        mEntities.reserve(mFreyrOptions->ArchetypeChunkCapacity);
+        mEntities.reserve(mCapacity);
+    }
+
+    void ArchetypeChunk::Grow()
+    {
+        mCapacity = std::min<size_t>(mCapacity * 2, mFreyrOptions->ArchetypeChunkCapacity);
+        mEntities.reserve(mCapacity);
+        for (auto* const componentArray : mComponentArrays)
+        {
+            componentArray->Resize(mCapacity);
+            mColumns[componentArray->GetComponentId()].data = componentArray->RawData();
+        }
+    }
+
+    bool ArchetypeChunk::IsIdle() const
+    {
+        return mLocalTaskCounter.load(std::memory_order_acquire) == 0 && mQueue.empty();
     }
 
     ArchetypeChunk::~ArchetypeChunk()
@@ -58,7 +76,7 @@ namespace FREYR_NAMESPACE
 
     bool ArchetypeChunk::IsFull() const
     {
-        return mEntities.size() >= mFreyrOptions->ArchetypeChunkCapacity;
+        return mEntities.size() >= mCapacity;
     }
 
     size_t ArchetypeChunk::Count() const
@@ -114,12 +132,13 @@ namespace FREYR_NAMESPACE
 
     size_t ArchetypeChunk::FreeRows() const
     {
-        return IsFull() ? 0 : mFreyrOptions->ArchetypeChunkCapacity - mEntities.size();
+        return IsFull() ? 0 : mCapacity - mEntities.size();
     }
 
     void ArchetypeChunk::AppendEntity(const Entity entity)
     {
         FREYR_ASSERT(!IsFull() && "Appending to a full chunk.");
+        mEmptyTrims                = 0;
         mLocations->Ensure(entity) = { .chunk = this, .row = static_cast<std::uint32_t>(mEntities.size()) };
         mEntities.push_back(entity);
     }
@@ -127,6 +146,8 @@ namespace FREYR_NAMESPACE
     void ArchetypeChunk::AppendEntities(const std::span<const Entity> entities)
     {
         FREYR_ASSERT(entities.size() <= FreeRows() && "Appending more entities than the chunk can hold.");
+
+        mEmptyTrims = 0;
 
         auto row = static_cast<std::uint32_t>(mEntities.size());
         for (const Entity entity : entities)

@@ -154,9 +154,12 @@ namespace FREYR_NAMESPACE
         mHierarchyManager->ExpandDestroySet(mEntitiesToDestroy);
         mHierarchyManager->OnEntitiesDestroyed(mEntitiesToDestroy);
 
+        if (mEntitiesToDestroy.size() != 0)
+            mComponentManager->MarkForTrim();
         mComponentManager->EntitiesDestroyed(mEntitiesToDestroy);
 
         mThreadPool->WaitForAllTasks();
+        mComponentManager->Trim();
 
         mEntityManager->DestroyEntities(mEntitiesToDestroy.getDense());
 

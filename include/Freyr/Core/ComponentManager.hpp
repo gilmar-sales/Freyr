@@ -147,7 +147,20 @@ namespace FREYR_NAMESPACE
 
         void ExecutePendingMutations()
         {
-            mPendingMutations.Flush(*this);
+            if (mPendingMutations.Flush(*this))
+                MarkForTrim();
+        }
+
+        void MarkForTrim() { mTrimBudget = 2 * Archetype::kTrimWindow; }
+
+        /// Releases unused chunks for a few calls after a structural change. No task may be running.
+        void Trim()
+        {
+            if (mTrimBudget == 0)
+                return;
+            --mTrimBudget;
+            for (const auto& archetype : mArchetypes)
+                archetype->Trim();
         }
 
         [[nodiscard]] const std::vector<Archetype*>& ArchetypesMatchingInclude(
@@ -875,6 +888,7 @@ namespace FREYR_NAMESPACE
         skr::Arc<EntityLocations>                                         mLocations;
         RwLock                                                            mEntityIndexesLock;
         std::uint64_t                                                     mGroupStamp = 0;
+        int                                                               mTrimBudget = 0;
         MutationBuffer                                                    mPendingMutations;
         std::unordered_map<ComponentId, SnapshotCodec>                    mSnapshotCodecs;
         std::unordered_map<std::string, ComponentId>                      mSnapshotCodecsByName;

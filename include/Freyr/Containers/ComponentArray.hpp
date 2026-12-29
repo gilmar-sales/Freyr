@@ -40,6 +40,9 @@ namespace FREYR_NAMESPACE
 
         virtual ComponentId GetComponentId() const = 0;
 
+        virtual void  Resize(size_t capacity) = 0;
+        virtual void* RawData()               = 0;
+
         virtual void Remove(size_t index, size_t lastIndex)                                 = 0;
         virtual void CopyComponent(size_t from, size_t to, IComponentArray* componentArray) = 0;
         virtual void MoveComponent(size_t from, size_t to, IComponentArray* componentArray) = 0;
@@ -58,6 +61,10 @@ namespace FREYR_NAMESPACE
         {
             mComponents.resize(capacity);
         }
+
+        void Resize(const size_t capacity) override { mComponents.resize(capacity); }
+
+        void* RawData() override { return mComponents.data(); }
 
         [[nodiscard]] ComponentId GetComponentId() const override
         {

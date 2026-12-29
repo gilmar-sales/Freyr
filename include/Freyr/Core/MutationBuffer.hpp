@@ -83,6 +83,14 @@ namespace FREYR_NAMESPACE
 
         void Reset();
 
+        [[nodiscard]] std::size_t Capacity() const { return mCommands.capacity(); }
+
+        void Release()
+        {
+            std::vector<MutationCommand>().swap(mCommands);
+            mArena = MutationArena {};
+        }
+
         void Swap(MutationBatch& other) noexcept
         {
             std::swap(mCommands, other.mCommands);
@@ -116,9 +124,15 @@ namespace FREYR_NAMESPACE
             mPending.Push<TPayload>(operation, entity, std::forward<TArgs>(args)...);
         }
 
-        void Flush(ComponentManager& componentManager);
+        /// Applies every queued command. Returns whether there was any.
+        bool Flush(ComponentManager& componentManager);
+
+        /// Commands that fit in the retained storage without allocating.
+        [[nodiscard]] std::size_t Capacity() const { return mPending.Capacity() + mSpare.Capacity(); }
 
       private:
+        static constexpr int kTrimWindow = 8;
+
         struct WaveMark
         {
             std::uint32_t flush = 0;
@@ -131,6 +145,8 @@ namespace FREYR_NAMESPACE
         MutationBatch        mPending;
         MutationBatch        mSpare;
         PagedArray<WaveMark> mWaveMarks;
-        std::uint32_t        mFlushId = 0;
+        std::uint32_t        mFlushId   = 0;
+        std::size_t          mHighWater = 0;
+        int                  mTrimAge   = 0;
     };
 } // namespace FREYR_NAMESPACE

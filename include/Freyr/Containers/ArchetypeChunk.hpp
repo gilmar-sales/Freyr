@@ -26,7 +26,17 @@ namespace FREYR_NAMESPACE
                                 const skr::Arc<ThreadPool>&   taskManager,
                                 const skr::Arc<TaskCounter>&  taskCounter,
                                 Archetype*                    archetype = nullptr,
-                                skr::Arc<EntityLocations>     locations = nullptr);
+                                skr::Arc<EntityLocations>     locations = nullptr,
+                                size_t                        capacity  = 0);
+
+        [[nodiscard]] size_t Capacity() const { return mCapacity; }
+
+        [[nodiscard]] bool CanGrow() const { return mCapacity < mFreyrOptions->ArchetypeChunkCapacity; }
+
+        /// Doubles the capacity up to ArchetypeChunkCapacity. Invalidates pointers to component data.
+        void Grow();
+
+        [[nodiscard]] bool IsIdle() const;
 
         ~ArchetypeChunk();
 
@@ -225,7 +235,7 @@ namespace FREYR_NAMESPACE
             if (GetComponentArray(componentId) != nullptr)
                 return;
 
-            auto* const componentArray = new ComponentArray<T>(mFreyrOptions->ArchetypeChunkCapacity);
+            auto* const componentArray = new ComponentArray<T>(mCapacity);
             mComponentArrays.push_back(componentArray);
 
             if (componentId >= mColumns.size())
@@ -334,6 +344,8 @@ namespace FREYR_NAMESPACE
         skr::Arc<EntityLocations>     mLocations;
         std::string                   mInternalName;
 
+        size_t        mCapacity   = 0;
+        int           mEmptyTrims = 0;
         std::uint64_t mGroupStamp = 0;
         std::uint32_t mGroupIndex = 0;
     };

@@ -53,10 +53,11 @@ namespace FREYR_NAMESPACE
         mArena.Reset();
     }
 
-    void MutationBuffer::Flush(ComponentManager& componentManager)
+    bool MutationBuffer::Flush(ComponentManager& componentManager)
     {
         MutationBatch batch;
         batch.Swap(mSpare);
+        bool applied = false;
 
         while (true)
         {
@@ -67,11 +68,26 @@ namespace FREYR_NAMESPACE
                 batch.Swap(mPending);
             }
 
+            applied    = true;
+            mHighWater = std::max(mHighWater, batch.Commands().size());
             Apply(componentManager, batch.Commands());
             batch.Reset();
         }
 
+        if (++mTrimAge >= kTrimWindow)
+        {
+            auto       write = mLock.write();
+            const auto limit = mHighWater * 4;
+            if (batch.Capacity() > limit)
+                batch.Release();
+            if (mPending.IsEmpty() && mPending.Capacity() > limit)
+                mPending.Release();
+            mHighWater = 0;
+            mTrimAge   = 0;
+        }
+
         batch.Swap(mSpare);
+        return applied;
     }
 
     void MutationBuffer::Apply(ComponentManager&                      componentManager,

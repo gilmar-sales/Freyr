@@ -53,10 +53,24 @@ graph TB
 A single `ArchetypeChunk` owns:
 
 - **One `ComponentArray<T>` per registered component type** — `std::vector<T>` contiguous storage,
-  pre-sized to the chunk capacity
+  sized to the chunk's current capacity
 - **A `std::vector<Entity>`** — entity IDs sharing the chunk's index space (row `i` is the same
   entity in every column)
 - **A column table** — component id → data pointer, so finding a column is one array read
+
+### Chunk growth and release
+
+The first chunk of an archetype starts with room for 64 entities and doubles until it reaches
+`ArchetypeChunkCapacity`; later chunks are created at full capacity. Archetypes with few entities
+therefore do not pay for a full chunk.
+
+Empty chunks that receive no entity for 8 consecutive flushes are released, keeping one spare per archetype. The
+storage of queued structural changes follows the same rule. Chunks reused within that window are kept,
+so spawning and destroying every frame does not reallocate.
+
+!!! warning "Component references"
+    Growing a chunk moves its components. Do not keep `T&` or `T*` to component data across a flush
+    (`ExecuteTasks()` or the end of an update phase), even for entities that did not change.
 
 ```
 Offset 0:   ComponentArray<Position>   → 512 × sizeof(Position)  = contiguous

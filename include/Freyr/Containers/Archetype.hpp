@@ -2,6 +2,8 @@
 
 #include "Freyr/Concurrency/MPMCQueue.hpp"
 
+#include <algorithm>
+#include <bit>
 #include <cmath>
 
 #include "Freyr/Containers/ArchetypeChunk.hpp"
@@ -39,49 +41,60 @@ namespace FREYR_NAMESPACE
                 chunk->BindLocations(locations);
         }
 
+        static constexpr size_t kInitialChunkCapacity = 64;
+        static constexpr int    kTrimWindow           = 8;
+
         ArchetypeChunk* AddEntity(const Entity entity)
         {
-            {
-                auto write = mLock.write();
-                if (!mArchetypeChunks.empty())
-                {
-
-                    if (const auto chunk = mArchetypeChunks.front(); chunk->IsFull())
-                    {
-                        mArchetypeChunks.pop_front();
-                        mArchetypeChunks.push_back(chunk);
-                    }
-                }
-
-                for (const auto chunk : mArchetypeChunks)
-                {
-                    if (chunk->IsFull())
-                        continue;
-
-                    if (chunk->TryAddEntity(entity))
-                        return chunk;
-                }
-            }
-
-            const auto chunk = CreateChunk();
+            auto* const chunk = AcquireChunkWithSpace();
             chunk->TryAddEntity(entity);
-
             return chunk;
         }
 
         [[nodiscard]] ArchetypeChunk* AcquireChunkWithSpace()
         {
+            bool isFirst = false;
             {
                 auto write = mLock.write();
+                isFirst    = mArchetypeChunks.empty();
                 for (auto remaining = mArchetypeChunks.size(); remaining > 0; --remaining)
                 {
-                    if (!mArchetypeChunks.front()->IsFull())
-                        return mArchetypeChunks.front();
+                    auto* const front = mArchetypeChunks.front();
+                    if (front->IsFull() && front->CanGrow())
+                        front->Grow();
+                    if (!front->IsFull())
+                        return front;
                     mArchetypeChunks.splice(mArchetypeChunks.end(), mArchetypeChunks, mArchetypeChunks.begin());
                 }
             }
 
-            return CreateChunk();
+            const size_t fullCapacity = mFreyrOptions->ArchetypeChunkCapacity;
+            return CreateChunk(isFirst ? std::min(kInitialChunkCapacity, fullCapacity) : fullCapacity);
+        }
+
+        /**
+         * @brief Releases chunks that received no entity for a whole window of calls, keeping one spare.
+         *
+         * @note Must only be called while no task is running on this archetype.
+         */
+        void Trim()
+        {
+            auto write = mLock.write();
+
+            bool hasSpare = false;
+            for (auto it = mArchetypeChunks.begin(); it != mArchetypeChunks.end();)
+            {
+                auto* const chunk = *it;
+                if (chunk->Count() != 0 || !chunk->IsIdle() || ++chunk->mEmptyTrims < kTrimWindow || !hasSpare)
+                {
+                    hasSpare |= chunk->Count() == 0;
+                    ++it;
+                    continue;
+                }
+
+                delete chunk;
+                it = mArchetypeChunks.erase(it);
+            }
         }
 
         void CopyEntity(Entity from, Entity to);
@@ -219,16 +232,19 @@ namespace FREYR_NAMESPACE
 
         void EnsureCapacity(const size_t capacity)
         {
-            const size_t chunkCount =
-                std::ceil(static_cast<float>(capacity) /
-                          static_cast<float>(mFreyrOptions->ArchetypeChunkCapacity));
+            const size_t fullCapacity = mFreyrOptions->ArchetypeChunkCapacity;
 
-            if (chunkCount == 0)
-                return;
+            size_t available = 0;
+            for (const auto* chunk : mArchetypeChunks)
+                available += chunk->Capacity();
 
-            for (auto i = mArchetypeChunks.size(); i < chunkCount; ++i)
+            while (available < capacity)
             {
-                CreateChunk();
+                const auto missing       = std::max(capacity - available, kInitialChunkCapacity);
+                const auto chunkCapacity = missing >= fullCapacity ? fullCapacity
+                                                                   : std::min(std::bit_ceil(missing), fullCapacity);
+                CreateChunk(chunkCapacity);
+                available += chunkCapacity;
             }
         }
 
@@ -322,10 +338,10 @@ namespace FREYR_NAMESPACE
         }
 
       private:
-        ArchetypeChunk* CreateChunk()
+        ArchetypeChunk* CreateChunk(const size_t capacity)
         {
             const auto chunk =
-                new ArchetypeChunk(mInternalName, mFreyrOptions, mThreadPool, mTaskCounter, this, mLocations);
+                new ArchetypeChunk(mInternalName, mFreyrOptions, mThreadPool, mTaskCounter, this, mLocations, capacity);
 
             if (mThreadPool->IsRunning())
                 chunk->StartTasks();

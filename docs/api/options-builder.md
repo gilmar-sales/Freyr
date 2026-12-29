@@ -18,7 +18,8 @@ All methods return `*this` for chaining. Unset options fall back to the defaults
 
 ### `WithArchetypeChunkCapacity(n)`
 
-Sets the number of entities per archetype chunk. This is the primary knob for task granularity.
+Sets the maximum number of entities per archetype chunk. Small archetypes start with a smaller chunk that
+grows up to this value. This is the primary knob for task granularity.
 
 **Signature:** `FreyrOptionsBuilder& WithArchetypeChunkCapacity(const size_t archetypeChunkCapacity)`
 

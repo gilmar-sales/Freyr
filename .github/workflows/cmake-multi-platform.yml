@@ -200,13 +200,13 @@ jobs:
         verbose: 1
         evict-old-files: job
 
-    - name: Cache CMake build directory
+    - name: Cache CMake dependencies
       uses: actions/cache@v4
       with:
-        path: build
-        key: coverage-linux-gcc-Debug-Ninja-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt') }}
+        path: build/_deps
+        key: coverage-deps-linux-gcc-Debug-Ninja-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt') }}
         restore-keys: |
-          coverage-linux-gcc-Debug-Ninja-
+          coverage-deps-linux-gcc-Debug-Ninja-
 
     - name: Install gcovr
       run: pipx install gcovr

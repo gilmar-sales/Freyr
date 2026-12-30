@@ -25,7 +25,7 @@ grows up to this value. This is the primary knob for task granularity.
 
 **Complexity:** $O(1)$ — stored as configuration value.
 
-**Default:** `512`
+**Default:** `4096`
 
 ```cpp
 opts.WithArchetypeChunkCapacity(1024);
@@ -118,7 +118,7 @@ Prefer `Sparse` when only a small fraction of entities are parented.
 
 | Option                  | Default    | Description                    |
 |-------------------------|------------|--------------------------------|
-| `ArchetypeChunkCapacity`| 512        | Entities per chunk             |
+| `ArchetypeChunkCapacity`| 4096       | Entities per chunk             |
 | `ThreadCount`           | 4          | Worker threads                 |
 | `HierarchyStorage`      | `Sparse`   | Hierarchy node storage layout  |
 
@@ -130,7 +130,7 @@ The builder produces a `FreyrOptions` struct used internally:
 
 ```cpp
 struct FreyrOptions {
-    std::uint64_t ArchetypeChunkCapacity = 512;
+    std::uint64_t ArchetypeChunkCapacity = 4096;
     std::uint64_t MaxSystems             = 1024;
     std::uint64_t ThreadCount            = 4;
     HierarchyStorageMode HierarchyStorage = HierarchyStorageMode::Sparse;

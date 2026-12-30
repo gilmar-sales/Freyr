@@ -5,7 +5,7 @@ Patterns actually used in the codebase, with where they live. Follow them when e
 ## 1. Data-Oriented Design
 
 ### Storage layout (archetype → chunk → SoA columns)
-- **Archetype** (`Containers/Archetype.hpp`) = unique component `Signature`. Owns a list of fixed-capacity **chunks** (`FreyrOptions::ArchetypeChunkCapacity`, default 512).
+- **Archetype** (`Containers/Archetype.hpp`) = unique component `Signature`. Owns a list of fixed-capacity **chunks** (`FreyrOptions::ArchetypeChunkCapacity`, default 4096).
 - **ArchetypeChunk** (`Containers/ArchetypeChunk.hpp`) = Structure-of-Arrays: one `ComponentArray<T>` (a `std::vector<T>` pre-sized to chunk capacity) per component type + a `std::vector<Entity>` that shares the same index space as every column. Index `i` is the same entity in all columns.
 - **Iteration hoists column base pointers** once per chunk (`std::make_tuple(&GetComponent<Ts>(0)...)`) and then walks `index` linearly (`meta::invoke_at_component_pointers`). New iteration paths must do the same, never per-entity `GetComponent` lookups.
 - **Spans/views over columns**: `ChunkView` / `GetComponentSpan<T>()` / `GetEntitiesSpan()` expose raw contiguous data for batch/SIMD-friendly processing.

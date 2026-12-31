@@ -30,6 +30,7 @@ namespace FREYR_NAMESPACE
         {
             mSystemFactories.emplace_back();
             mSystemDetachers.emplace_back();
+            mSystemInstances.emplace_back();
         }
 
         mSystemFactories[systemId] = std::move(factory);
@@ -227,7 +228,7 @@ namespace FREYR_NAMESPACE
                 }
 
                 FREYR_TRACE_BEGIN("FREYR", GetSystemLabel(id).data());
-                auto* system = GetSystem(id, serviceProvider).get();
+                const auto system = GetSystem(id, serviceProvider);
 
                 switch (phase)
                 {

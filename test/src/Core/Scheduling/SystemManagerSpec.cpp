@@ -53,6 +53,31 @@ namespace
 
         int UpdateCount = 0;
     };
+
+    class LifetimeSystem : public fr::System
+    {
+      public:
+        static inline int Created           = 0;
+        static inline int Alive             = 0;
+        static inline int Updates           = 0;
+        static inline int UpdatesWhileAlive = 0;
+
+        static void Reset() { Created = Alive = Updates = UpdatesWhileAlive = 0; }
+
+        explicit LifetimeSystem(const skr::Arc<fr::Registry>& registry) : System(registry)
+        {
+            ++Created;
+            ++Alive;
+        }
+
+        ~LifetimeSystem() override { --Alive; }
+
+        void Update(float) override
+        {
+            ++Updates;
+            UpdatesWhileAlive += Alive > 0 ? 1 : 0;
+        }
+    };
 } // namespace
 
 TEST_F(SystemManagerSpec, RegisterSystemShouldSucceedWhenSystemIdExceedsFormerMaxSystems)
@@ -672,3 +697,51 @@ TEST_F(SystemManagerSpec, RunIfFalseShouldSkipSystemUpdate)
     EXPECT_EQ(gated->UpdateCount, 1);
 }
 
+TEST_F(SystemManagerSpec, TransientSystemShouldStayAliveWhileItsPhaseRuns)
+{
+    LifetimeSystem::Reset();
+    auto       app      = skr::ApplicationBuilder()
+                              .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
+                       freyr.WithPipeline([](fr::PipelineBuilder& pipeline) {
+                           pipeline.WithName("Main");
+                       });
+                              })
+                              .Build<EmptyApp>();
+    const auto provider = app->GetRootServiceProvider();
+    const auto registry = provider->GetService<fr::Registry>();
+    provider->AddTransient<LifetimeSystem>();
+
+    registry->RegisterSystem<LifetimeSystem>(*registry->FindPipelineId("Main"));
+    registry->Update(0.016f);
+
+    EXPECT_EQ(LifetimeSystem::Updates, 1);
+    EXPECT_EQ(LifetimeSystem::UpdatesWhileAlive, 1);
+    EXPECT_EQ(LifetimeSystem::Created, 3);
+    EXPECT_EQ(LifetimeSystem::Alive, 0);
+}
+
+TEST_F(SystemManagerSpec, SingletonSystemShouldBeResolvedAgainAfterReRegistration)
+{
+    LifetimeSystem::Reset();
+    auto       app      = skr::ApplicationBuilder()
+                              .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
+                       freyr.WithPipeline([](fr::PipelineBuilder& pipeline) {
+                           pipeline.WithName("Main");
+                       });
+                              })
+                              .Build<EmptyApp>();
+    const auto registry = app->GetRootServiceProvider()->GetService<fr::Registry>();
+    const auto mainId   = *registry->FindPipelineId("Main");
+
+    registry->RegisterSystem<LifetimeSystem>(mainId);
+    registry->Update(0.016f);
+    registry->Update(0.016f);
+    EXPECT_EQ(LifetimeSystem::Created, 1);
+    ASSERT_TRUE(registry->UnregisterSystem<LifetimeSystem>());
+    EXPECT_EQ(LifetimeSystem::Alive, 0);
+    registry->RegisterSystem<LifetimeSystem>(mainId);
+    registry->Update(0.016f);
+
+    EXPECT_EQ(LifetimeSystem::Created, 2);
+    EXPECT_EQ(LifetimeSystem::Updates, 3);
+}

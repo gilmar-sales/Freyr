@@ -161,6 +161,7 @@ namespace FREYR_NAMESPACE
             mSystems.remove(systemId);
             mSystemFactories[systemId] = {};
             mSystemDetachers[systemId] = {};
+            mSystemInstances[systemId].reset();
 
             return true;
         }
@@ -172,6 +173,7 @@ namespace FREYR_NAMESPACE
 
             mSystemDetachers[systemId](serviceProvider);
             mSystemDetachers[systemId] = {};
+            mSystemInstances[systemId].reset();
         }
 
         template <typename T>
@@ -332,9 +334,14 @@ namespace FREYR_NAMESPACE
                       const skr::Arc<skr::ServiceProvider>& serviceProvider);
 
         [[nodiscard]] skr::Arc<System> GetSystem(
-            const SystemId systemId, const skr::Arc<skr::ServiceProvider>& serviceProvider) const
+            const SystemId systemId, const skr::Arc<skr::ServiceProvider>& serviceProvider)
         {
-            return skr::ArcCast<System>(mSystemFactories[systemId](*serviceProvider));
+            if (auto system = mSystemInstances[systemId].lock())
+                return system;
+
+            auto system = skr::ArcCast<System>(mSystemFactories[systemId](*serviceProvider));
+            mSystemInstances[systemId] = system;
+            return system;
         }
 
         [[nodiscard]] static PipelineView MakePipelineView(const Pipeline& pipeline)
@@ -395,6 +402,7 @@ namespace FREYR_NAMESPACE
         SparseSet<SystemId>                                     mSystems;
         std::deque<skr::ServiceFactory>                         mSystemFactories;
         std::deque<std::function<void(skr::ServiceProvider&)>>  mSystemDetachers;
+        std::deque<skr::WeakArc<System>>                        mSystemInstances;
         std::vector<std::string>                                mSystemLabels;
         std::vector<Pipeline>                                   mPipelines;
         struct ReadyPipeline

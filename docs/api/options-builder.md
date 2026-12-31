@@ -131,11 +131,8 @@ The builder produces a `FreyrOptions` struct used internally:
 ```cpp
 struct FreyrOptions {
     std::uint64_t ArchetypeChunkCapacity = 4096;
-    std::uint64_t MaxSystems             = 1024;
     std::uint64_t ThreadCount            = 4;
     HierarchyStorageMode HierarchyStorage = HierarchyStorageMode::Sparse;
 };
 ```
 
-`MaxSystems` is currently fixed and not configurable via the builder. It controls the maximum number of
-distinct system types that can be registered.

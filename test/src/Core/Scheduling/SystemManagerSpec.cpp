@@ -8,11 +8,91 @@
 #include "../../Systems/MovementSystem.hpp"
 #include "../../Systems/ScheduleSystems.hpp"
 
+#include <string>
 #include <vector>
 
 class SystemManagerSpec : public ::testing::Test
 {
 };
+
+namespace
+{
+    void ConsumeSystemIds(const std::string_view prefix, const int count)
+    {
+        for (int i = 0; i < count; ++i)
+            (void) fr::RegisterTypeName(
+                fr::TypeIdKind::System, std::string(prefix) + std::to_string(i));
+    }
+
+    class HighIdSystem : public fr::System
+    {
+      public:
+        explicit HighIdSystem(const skr::Arc<fr::Registry>& registry) : System(registry) {}
+
+        void Update(float) override { ++UpdateCount; }
+
+        int UpdateCount = 0;
+    };
+
+    class NestedSystem : public fr::System
+    {
+      public:
+        explicit NestedSystem(const skr::Arc<fr::Registry>& registry) : System(registry) {}
+    };
+
+    class RegisteringSystem : public fr::System
+    {
+      public:
+        explicit RegisteringSystem(const skr::Arc<fr::Registry>& registry) : System(registry)
+        {
+            ConsumeSystemIds("RegisteringSystemFiller", 4096);
+            registry->RegisterSystem<NestedSystem>(*registry->FindPipelineId("Main"));
+        }
+
+        void Update(float) override { ++UpdateCount; }
+
+        int UpdateCount = 0;
+    };
+} // namespace
+
+TEST_F(SystemManagerSpec, RegisterSystemShouldSucceedWhenSystemIdExceedsFormerMaxSystems)
+{
+    ConsumeSystemIds("HighIdSystemFiller", 100000);
+    auto       app      = skr::ApplicationBuilder()
+                              .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
+                       freyr.WithPipeline([](fr::PipelineBuilder& pipeline) {
+                           pipeline.WithName("Main");
+                       });
+                              })
+                              .Build<EmptyApp>();
+    const auto registry = app->GetRootServiceProvider()->GetService<fr::Registry>();
+
+    registry->RegisterSystem<HighIdSystem>(*registry->FindPipelineId("Main"));
+    registry->Update(0.016f);
+
+    EXPECT_GE(fr::GetSystemId<HighIdSystem>(), 100000u);
+    EXPECT_EQ(app->GetRootServiceProvider()->GetService<HighIdSystem>()->UpdateCount, 1);
+    EXPECT_TRUE(registry->UnregisterSystem<HighIdSystem>());
+    EXPECT_FALSE(registry->IsSystemRegistered<HighIdSystem>());
+}
+
+TEST_F(SystemManagerSpec, RegisterSystemShouldSucceedWhenCalledFromSystemConstructor)
+{
+    auto       app      = skr::ApplicationBuilder()
+                              .WithExtension<fr::FreyrExtension>([](fr::FreyrExtension& freyr) {
+                       freyr.WithPipeline([](fr::PipelineBuilder& pipeline) {
+                           pipeline.WithName("Main").WithSystem<RegisteringSystem>();
+                       });
+                              })
+                              .Build<EmptyApp>();
+    const auto registry = app->GetRootServiceProvider()->GetService<fr::Registry>();
+
+    registry->Update(0.016f);
+    registry->Update(0.016f);
+
+    EXPECT_TRUE(registry->IsSystemRegistered<NestedSystem>());
+    EXPECT_EQ(app->GetRootServiceProvider()->GetService<RegisteringSystem>()->UpdateCount, 2);
+}
 
 TEST_F(SystemManagerSpec, GetSystemLabelReturnsRegisteredSystemTypeName)
 {

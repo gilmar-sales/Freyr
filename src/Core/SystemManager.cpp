@@ -10,15 +10,35 @@
 
 namespace FREYR_NAMESPACE
 {
-    SystemManager::SystemManager(const skr::Arc<FreyrOptions>&       freyrOptions,
+    SystemManager::SystemManager(const skr::Arc<FreyrOptions>&,
                                  const skr::Arc<MutationAggregator>& mutationAggregator) :
-        mSystems(freyrOptions->MaxSystems), mMutationAggregator(mutationAggregator)
+        mMutationAggregator(mutationAggregator)
     {
-        mSystemFactories.resize(freyrOptions->MaxSystems);
-        mSystemDetachers.resize(freyrOptions->MaxSystems);
     }
 
     SystemManager::~SystemManager() = default;
+
+    void SystemManager::AddSystem(const SystemId systemId, const std::string_view label,
+                                  skr::ServiceFactory                        factory,
+                                  std::function<void(skr::ServiceProvider&)> detacher,
+                                  const int32_t pipelineId, const std::size_t index)
+    {
+        FREYR_ASSERT(!mSystems.contains(systemId) && "Registering system more than once.");
+        FREYR_ASSERT(HasPipeline(pipelineId) && "Invalid pipeline id.");
+
+        while (mSystemFactories.size() <= systemId)
+        {
+            mSystemFactories.emplace_back();
+            mSystemDetachers.emplace_back();
+        }
+
+        mSystemFactories[systemId] = std::move(factory);
+        mSystemDetachers[systemId] = std::move(detacher);
+
+        mSystems.insert(systemId);
+        mSystemLabels.emplace_back(label);
+        InsertSystemInPipeline(pipelineId, systemId, index);
+    }
 
     void SystemManager::SortPipelineSystems(const int32_t pipelineId)
     {

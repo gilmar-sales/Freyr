@@ -7,6 +7,7 @@
 #include "Freyr/Containers/SparseSet.hpp"
 
 #include <algorithm>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <unordered_map>
@@ -133,22 +134,10 @@ namespace FREYR_NAMESPACE
             requires IsSystem<T>
         void RegisterSystem(int32_t pipelineId, std::size_t index)
         {
-            const auto systemId = GetSystemId<T>();
-
-            FREYR_ASSERT(!mSystems.contains(systemId) && "Registering system more than once.");
-            FREYR_ASSERT(HasPipeline(pipelineId) && "Invalid pipeline id.");
-            FREYR_ASSERT(systemId < mSystemFactories.size() && "System id exceeds MaxSystems.");
-
-            mSystemFactories[systemId] = [](skr::ServiceProvider& provider) {
-                return provider.GetService<T>();
-            };
-            mSystemDetachers[systemId] = [](skr::ServiceProvider& provider) {
-                provider.Remove<T>();
-            };
-
-            mSystems.insert(systemId);
-            mSystemLabels.push_back(std::string(refl::type_name<T>()));
-            InsertSystemInPipeline(pipelineId, systemId, index);
+            AddSystem(
+                GetSystemId<T>(), refl::type_name<T>(),
+                [](skr::ServiceProvider& provider) { return provider.GetService<T>(); },
+                [](skr::ServiceProvider& provider) { provider.Remove<T>(); }, pipelineId, index);
         }
 
         template <typename T>
@@ -249,8 +238,10 @@ namespace FREYR_NAMESPACE
 
         void ForEachRegisteredSystem(auto&& function) const
         {
-            for (const auto systemId : mSystems)
+            const auto count = mSystems.size();
+            for (std::size_t i = 0; i < count && i < mSystems.size(); ++i)
             {
+                const auto systemId = mSystems.at(i);
                 function(systemId, GetSystemLabel(systemId));
             }
         }
@@ -333,6 +324,10 @@ namespace FREYR_NAMESPACE
             PostUpdate
         };
 
+        void AddSystem(SystemId systemId, std::string_view label, skr::ServiceFactory factory,
+                       std::function<void(skr::ServiceProvider&)> detacher, int32_t pipelineId,
+                       std::size_t index);
+
         void RunPhase(Phase phase, float dt, std::size_t step,
                       const skr::Arc<skr::ServiceProvider>& serviceProvider);
 
@@ -398,8 +393,8 @@ namespace FREYR_NAMESPACE
         skr::Arc<MutationAggregator> mMutationAggregator;
 
         SparseSet<SystemId>                                     mSystems;
-        std::vector<skr::ServiceFactory>                        mSystemFactories;
-        std::vector<std::function<void(skr::ServiceProvider&)>> mSystemDetachers;
+        std::deque<skr::ServiceFactory>                         mSystemFactories;
+        std::deque<std::function<void(skr::ServiceProvider&)>>  mSystemDetachers;
         std::vector<std::string>                                mSystemLabels;
         std::vector<Pipeline>                                   mPipelines;
         struct ReadyPipeline

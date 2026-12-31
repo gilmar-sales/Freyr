@@ -146,7 +146,7 @@ int main() {
 
 | Library        | Version  | Purpose                          |
 |----------------|----------|----------------------------------|
-| Skirnir        | v0.26.0  | DI container, application framework |
+| Skirnir        | v0.27.0  | DI container, application framework |
 | Perfetto       | latest   | Profiling (optional, via submodule) |
 | Google Test    | v1.17.0  | Testing (dev only)               |
 
